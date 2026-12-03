@@ -1,8 +1,8 @@
-import { useMemo, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useEffect, useMemo, useState } from 'react';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { AlertCircle, ChevronRight } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
-import { residents, myTasks, gate } from '@shared/services';
+import { residents, myTasks, gate, maintenanceBilling } from '@shared/services';
 import { useAsync } from '@shared/lib/hooks/useAsync';
 import { cn } from '@shared/lib/utils';
 import { formatMoney } from '@shared/lib/format';
@@ -36,7 +36,13 @@ export function MyTasksScreen() {
   const me = useAsync((signal) => residents.me({ signal }).catch(() => null), []);
   const residentId = me.data?.resident?.id ?? null;
 
-  const [type, setType] = useState<string>('all');
+  // Notification links open one task type directly, e.g. /my-tasks?type=resident_verify.
+  const [searchParams] = useSearchParams();
+  const linkedType = searchParams.get('type');
+  const [type, setType] = useState<string>(linkedType || 'all');
+  useEffect(() => {
+    if (linkedType) setType(linkedType);
+  }, [linkedType]);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [rejectingResident, setRejectingResident] = useState<MyTaskCard | null>(null);
   const [rejectReason, setRejectReason] = useState('');
@@ -78,6 +84,26 @@ export function MyTasksScreen() {
     setBusyId(c.id);
     try {
       if (await tryToast(() => residents.verify(c.id), t('residents.approved', 'Resident verified'))) reload();
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const approvePayment = async (c: MyTaskCard) => {
+    if (busyId) return;
+    setBusyId(c.id);
+    try {
+      if (await tryToast(() => maintenanceBilling.approvePayment(c.id), t('billing.paymentApproved', 'Payment approved'))) reload();
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const rejectPayment = async (c: MyTaskCard) => {
+    if (busyId) return;
+    setBusyId(c.id);
+    try {
+      if (await tryToast(() => maintenanceBilling.rejectPayment(c.id), t('billing.paymentRejected', 'Payment rejected'))) reload();
     } finally {
       setBusyId(null);
     }
@@ -153,13 +179,24 @@ export function MyTasksScreen() {
         );
       case 'pending_payment_approval':
         return (
-          <button
-            type="button"
-            onClick={(e) => { e.stopPropagation(); navigate('/billing'); }}
-            className="w-full rounded-xl bg-primary py-2 text-sm font-bold text-primary-foreground hover:bg-primary/90 transition-colors"
-          >
-            {t('myTasks.reviewPayment', 'Review Payment')}
-          </button>
+          <div className="flex gap-2" onClick={(e) => e.stopPropagation()}>
+            <button
+              type="button"
+              disabled={busyId === c.id}
+              onClick={() => rejectPayment(c)}
+              className="flex-1 rounded-[4px] border-2 border-rose-300 py-2 text-sm font-bold text-rose-600 hover:bg-rose-50 dark:border-rose-800 dark:hover:bg-rose-950/40 disabled:opacity-50 transition-colors"
+            >
+              {t('common.reject', 'Reject')}
+            </button>
+            <button
+              type="button"
+              disabled={busyId === c.id}
+              onClick={() => approvePayment(c)}
+              className="flex-1 rounded-[4px] bg-emerald-600 py-2 text-sm font-bold text-white hover:bg-emerald-700 disabled:opacity-50 transition-colors"
+            >
+              {t('billing.approvePayment', 'Approve Payment')}
+            </button>
+          </div>
         );
       case 'maintenance_due':
       case 'overdue_bill':

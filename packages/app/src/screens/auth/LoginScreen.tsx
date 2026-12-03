@@ -1,16 +1,18 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Check, ShieldCheck, Users, Settings, Leaf, UserRound, X } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { Card } from '@shared/components/ui/card';
 import { AuthLayout, useLoginForm } from '@shared/features/auth';
+import { auth } from '@shared/services';
 import { BrandLogo } from '@shared/components/layout/BrandLogo';
 import { PhoneField } from '@shared/components/form/PhoneField';
 import { PasswordField } from '@shared/components/form/PasswordField';
+import { OtpField } from '@shared/components/form/OtpField';
 import { FormBanner } from '@shared/components/form/FormBanner';
 import { PrimaryButton } from '@shared/components/form/PrimaryButton';
 import { registerPushDevice } from '@app/lib/push';
-import { getSavedCredentials, saveCredential, removeCredential, type SavedCredential } from '@app/lib/savedCredentials';
+import { getSavedCredentials, getSavedPassword, saveCredential, removeCredential, type SavedCredential } from '@app/lib/savedCredentials';
 import { cn } from '@shared/lib/utils';
 
 const FEATURES = [
@@ -25,10 +27,10 @@ export function LoginScreen() {
   const { t } = useTranslation();
   const [saved, setSaved] = useState<SavedCredential[]>(() => getSavedCredentials());
   const [remember, setRemember] = useState(true);
-  const { identifier, setIdentifier, password, setPassword, submitting, error, submit } = useLoginForm({
-    onSuccess: (result, creds) => {
+  const { identifier, setIdentifier, password, setPassword, pin, setPin, usePin, setUsePin, submitting, error, submit } = useLoginForm({
+    onSuccess: async (result, creds) => {
       if (remember) {
-        saveCredential({ identifier: creds.identifier, secret: creds.password, ...(result.user?.name ? { name: result.user.name } : {}) });
+        await saveCredential({ identifier: creds.identifier, password: creds.password, ...(result.user?.name ? { name: result.user.name } : {}) });
       } else {
         removeCredential(creds.identifier);
       }
@@ -37,11 +39,32 @@ export function LoginScreen() {
     },
   });
 
-  const pick = (c: SavedCredential) => {
+  const pick = async (c: SavedCredential) => {
     setIdentifier(c.identifier);
-    setPassword(c.secret);
+    setPassword(await getSavedPassword(c.identifier));
     setRemember(true);
   };
+
+  const [pinLength, setPinLength] = useState(4);
+
+  // PIN first when the account has one (checked once the number looks complete).
+  useEffect(() => {
+    const id = identifier.trim();
+    if (id.replace(/\D/g, '').length < 10) return undefined;
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => {
+      void auth.loginOptions(id, { signal: ctrl.signal })
+        .then((o) => { setUsePin(o.hasPin); setPinLength(o.pinLength === 6 ? 6 : 4); })
+        .catch(() => undefined);
+    }, 400);
+    return () => { clearTimeout(timer); ctrl.abort(); };
+  }, [identifier, setUsePin]);
+
+  // All PIN boxes filled: sign in straight away.
+  useEffect(() => {
+    if (usePin && pin.length === pinLength && !submitting) void submit();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [usePin, pin, pinLength]);
 
   const forget = (id: string) => {
     removeCredential(id);
@@ -65,7 +88,7 @@ export function LoginScreen() {
               <span className="px-1 text-xs font-bold uppercase tracking-wide text-muted-foreground">{t('common.savedAccounts')}</span>
               {saved.map((c) => (
                 <div key={c.identifier} className="flex items-center gap-2 rounded-xl bg-card p-2 shadow-sm">
-                  <button type="button" onClick={() => pick(c)} className="flex min-w-0 flex-1 items-center gap-2 text-left">
+                  <button type="button" onClick={() => void pick(c)} className="flex min-w-0 flex-1 items-center gap-2 text-left">
                     <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-primary/10">
                       <UserRound className="h-4 w-4 text-primary" />
                     </span>
@@ -90,15 +113,26 @@ export function LoginScreen() {
             disabled={submitting}
             placeholder={t('common.mobileNumber')}
           />
-          <PasswordField
-            label={t('common.password')}
-            value={password}
-            onChange={setPassword}
-            {...(error.fieldErrors.password ? { error: error.fieldErrors.password } : {})}
-            disabled={submitting}
-            placeholder={t('common.password')}
-            onEnter={submit}
-          />
+          {usePin ? (
+            <div className="flex flex-col gap-1.5">
+              <span className="text-sm font-semibold">{t('common.loginPin')}</span>
+              <OtpField key={`pin-${pinLength}`} value={pin} onChange={setPin} length={pinLength} masked disabled={submitting} error={!!error.message} />
+            </div>
+          ) : (
+            <PasswordField
+              key="password"
+              label={t('common.password')}
+              value={password}
+              onChange={setPassword}
+              {...(error.fieldErrors.password ? { error: error.fieldErrors.password } : {})}
+              disabled={submitting}
+              placeholder={t('common.password')}
+              onEnter={submit}
+            />
+          )}
+          <button type="button" onClick={() => setUsePin(!usePin)} className="-mt-1 self-start text-sm font-semibold text-primary">
+            {usePin ? t('common.usePasswordInstead') : t('common.usePinInstead')}
+          </button>
 
           <div className="-mt-1 flex items-center justify-between">
             <button type="button" onClick={() => setRemember((v) => !v)} className="flex items-center gap-2">

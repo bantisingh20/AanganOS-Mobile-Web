@@ -7,6 +7,46 @@ import { useAsync } from '@shared/lib/hooks/useAsync';
 import { cn } from '@shared/lib/utils';
 import { formatDate } from '@shared/lib/format';
 import type { AppNotification } from '@shared/api/notifications';
+import { useNavigate } from 'react-router-dom';
+import { useResolvedSurface, type Surface } from '@shared/lib/surface';
+
+/**
+ * Where tapping a notification should take the user, from the payload the server attaches
+ * ({ type, id, communityId }). Approval notices open the screen with the Approve / Reject buttons.
+ * Returns null when the notification has nothing to open. Also used for phone push taps (App.tsx).
+ */
+export function notificationTarget(payloadJson: string | null | undefined, surface: Surface): string | null {
+  const payload = parsePayload(payloadJson);
+  if (!payload) return null;
+
+  // An explicit route from the server always wins.
+  if (typeof payload.route === 'string' && payload.route.startsWith('/')) return payload.route;
+
+  const type = typeof payload.type === 'string' ? payload.type : '';
+  const communityId = typeof payload.communityId === 'string' ? payload.communityId : '';
+
+  switch (type) {
+    case 'resident_verify':
+    case 'join_request':
+      return surface === 'admin' ? '/residents?status=pending' : '/my-tasks?type=resident_verify';
+    case 'pending_payment_approval':
+      return surface === 'admin'
+        ? `/billing?approvals=${encodeURIComponent(communityId)}`
+        : '/my-tasks?type=pending_payment_approval';
+    default:
+      return null;
+  }
+}
+
+function parsePayload(payloadJson: string | null | undefined): Record<string, unknown> | null {
+  if (!payloadJson) return null;
+  try {
+    const value: unknown = JSON.parse(payloadJson);
+    return value && typeof value === 'object' ? (value as Record<string, unknown>) : null;
+  } catch {
+    return null;
+  }
+}
 
 function parseUtc(iso: string): Date {
   const hasTz = /[zZ]|[+-]\d{2}:?\d{2}$/.test(iso);
@@ -35,13 +75,19 @@ export interface NotificationInboxHandle {
 export function NotificationInbox({
   onChanged,
   onItemClick,
+  onNavigate,
   controlsRef,
 }: {
   onChanged?: () => void;
+  /** Replaces the default "open the linked screen" behaviour. */
   onItemClick?: (payloadJson: string | null) => void;
+  /** Called just before opening a linked screen, e.g. to close the popover holding the inbox. */
+  onNavigate?: () => void;
   controlsRef?: (handle: NotificationInboxHandle) => void;
 }) {
   const { t } = useTranslation();
+  const navigate = useNavigate();
+  const surface = useResolvedSurface();
   const [filter, setFilter] = useState<'all' | 'unread'>('all');
   const [busy, setBusy] = useState(false);
   const query = useAsync(
@@ -65,8 +111,17 @@ export function NotificationInbox({
       void refreshUnreadCount();
       onChanged?.();
     }
-    onItemClick?.(payloadJson);
-  }, [filter, onChanged, onItemClick]);
+    if (onItemClick) {
+      onItemClick(payloadJson);
+      return;
+    }
+    // Approval notices open the screen where the admin can approve or reject.
+    const target = notificationTarget(payloadJson, surface);
+    if (target) {
+      onNavigate?.();
+      navigate(target);
+    }
+  }, [filter, onChanged, onItemClick, onNavigate, navigate, surface]);
   const remove = useCallback(async (e: MouseEvent, id: string) => {
     e.stopPropagation();
     setRows((prev) => prev.filter((r) => r.id !== id));

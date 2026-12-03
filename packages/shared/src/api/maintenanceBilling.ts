@@ -16,6 +16,9 @@ export interface MaintenanceBill {
   dueDateUtc?: string | null;
   issuedAtUtc: string;
   pendingApproval: boolean;
+  /** The payment awaiting approval on this bill (Bills list only). */
+  pendingPaymentId?: string | null;
+  pendingPaymentAmount?: number | null;
   unitNumber?: string | null;
   communityName?: string | null;
   organizationName?: string | null;
@@ -52,6 +55,38 @@ export interface MaintenanceCollectionSummary {
   unpaidBillCount: number;
   byCommunity: MaintenanceCollectionByCommunity[];
   totalReceived: number;
+  /** Pending dues per billing month, newest first. */
+  byMonth?: MaintenancePendingByMonth[] | null;
+  /** Overall pending per unit (flat), highest first. */
+  byUnit?: MaintenancePendingByUnit[] | null;
+}
+
+export interface MaintenancePendingByUnit {
+  unitId: string;
+  unitNumber: string;
+  /** The wing code; show the unit with unitLabel(). */
+  communityCode?: string | null;
+  communityId: string;
+  communityName: string;
+  pendingBillCount: number;
+  oldestPeriodYear: number;
+  oldestPeriodMonth: number;
+  billed: number;
+  pending: number;
+  /** Main resident of the flat (owner first) and their photo file, when known. */
+  residentName?: string | null;
+  residentPhotoFileId?: string | null;
+  /** Other people living in the flat besides residentName. */
+  otherResidentCount?: number;
+}
+
+export interface MaintenancePendingByMonth {
+  periodYear: number;
+  periodMonth: number;
+  pendingBillCount: number;
+  pendingUnitCount: number;
+  billed: number;
+  pending: number;
 }
 
 export interface GenerateBillsResult {
@@ -69,6 +104,8 @@ export interface BillListFilters {
   organizationId?: string;
   periodYear?: number;
   periodMonth?: number;
+  /** Only bills with money still due (unpaid or partly paid). */
+  pendingOnly?: boolean;
 }
 
 export interface GenerateBillsBody {
@@ -121,9 +158,15 @@ export interface BulkSetChargeResult {
   updated: number;
 }
 
+/** Society-level (common) ledger entries carry this all-zero community id. */
+export const SOCIETY_LEVEL_COMMUNITY_ID = '00000000-0000-0000-0000-000000000000';
+
 export interface MaintenanceExpense {
   id: string;
   communityId: string;
+  organizationId?: string | null;
+  /** 'Wing' or 'Society'. */
+  scope?: string | null;
   direction: string;
   category: string;
   title: string;
@@ -133,10 +176,21 @@ export interface MaintenanceExpense {
   notes: string;
   communityName?: string | null;
   organizationName?: string | null;
+  /** Bills / receipts attached to the entry. */
+  attachments?: MaintenanceExpenseAttachment[] | null;
+}
+
+/** A file attached to an expense; open it with files.objectUrl(id). */
+export interface MaintenanceExpenseAttachment {
+  id: string;
+  fileName: string;
+  contentType: string;
+  sizeBytes: number;
 }
 
 export interface MaintenanceExpenseBody {
-  communityId: string;
+  communityId?: string;
+  organizationId?: string;
   direction: string;
   category: string;
   title: string;
@@ -144,6 +198,8 @@ export interface MaintenanceExpenseBody {
   spentOnUtc: string;
   vendor?: string;
   notes?: string;
+  /** The full attachment list (ids from files.upload with owningResourceType MaintenanceExpense). */
+  attachmentFileIds?: string[];
 }
 
 export interface PendingPayment {
@@ -172,6 +228,7 @@ export class MaintenanceBillingClient {
       organizationId: filters.organizationId,
       periodYear: filters.periodYear,
       periodMonth: filters.periodMonth,
+      pendingOnly: filters.pendingOnly ? true : undefined,
     });
     return this.api.get<PagedData<MaintenanceBill>>(`/api/v1/maintenance-bills${qs}`, options);
   }

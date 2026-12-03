@@ -9,12 +9,41 @@ type OneSignalApi = {
   Notifications: {
     requestPermission: (fallback: boolean) => Promise<boolean>;
     permissionNative?: () => Promise<unknown>;
+    addEventListener?: (event: 'click', listener: (e: PushClickEvent) => void) => void;
   };
   User: { pushSubscription: { getIdAsync: () => Promise<string | null>; optIn?: () => void } };
   login?: (externalId: string) => void;
 };
 
+type PushClickEvent = { notification?: { additionalData?: unknown } };
+
 let initialized = false;
+
+// Tapping a push opens the app before React has mounted the router, so the payload waits here
+// until a listener (PushNavigator in App.tsx) is attached.
+let openListener: ((payloadJson: string | null) => void) | null = null;
+let pendingOpen: string | null = null;
+
+/** Listen for the user tapping a push notification. Returns an unsubscribe function. */
+export function onPushOpened(listener: (payloadJson: string | null) => void): () => void {
+  openListener = listener;
+  if (pendingOpen !== null) {
+    const payload = pendingOpen;
+    pendingOpen = null;
+    listener(payload);
+  }
+  return () => {
+    if (openListener === listener) openListener = null;
+  };
+}
+
+function handlePushClick(e: PushClickEvent) {
+  const data = e?.notification?.additionalData;
+  const payload = data && typeof data === 'object' ? JSON.stringify(data) : typeof data === 'string' ? data : null;
+  if (!payload) return;
+  if (openListener) openListener(payload);
+  else pendingOpen = payload;
+}
 let readyPromise: Promise<OneSignalApi | null> | null = null;
 
 function getOneSignal(): OneSignalApi | null {
@@ -59,6 +88,7 @@ export async function initPush(): Promise<void> {
   initialized = true;
   try {
     os.initialize(APP_ID);
+    os.Notifications.addEventListener?.('click', handlePushClick);
     await os.Notifications.requestPermission(true).catch(() => undefined);
     os.User.pushSubscription.optIn?.();
   } catch {

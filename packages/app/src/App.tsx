@@ -1,4 +1,7 @@
-import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
+import { useEffect } from 'react';
+import { BrowserRouter, Navigate, Route, Routes, useNavigate } from 'react-router-dom';
+import { onPushOpened } from '@app/lib/push';
+import { notificationTarget } from '@shared/features/notifications/NotificationInbox';
 import { useTranslation } from 'react-i18next';
 import { ThemeProvider } from '@shared/lib/hooks/useTheme';
 import { AuthProvider, useAuth } from '@shared/store/AuthContext';
@@ -70,6 +73,20 @@ function BackButtonHandler() {
   return null;
 }
 
+/** Tapping a push (e.g. "new resident request") opens the screen where it can be approved. */
+function PushNavigator() {
+  const navigate = useNavigate();
+  const { isAuthenticated } = useAuth();
+  useEffect(() => {
+    if (!isAuthenticated) return undefined;
+    return onPushOpened((payloadJson) => {
+      const target = notificationTarget(payloadJson, 'app');
+      navigate(target ?? '/notifications');
+    });
+  }, [isAuthenticated, navigate]);
+  return null;
+}
+
 export function App() {
   return (
     <ThemeProvider>
@@ -77,6 +94,7 @@ export function App() {
         <SurfaceProvider value="app">
         <BrowserRouter>
           <BackButtonHandler />
+          <PushNavigator />
           <AppUpdateGate />
           <Routes>
           <Route path="/" element={<Entry />} />

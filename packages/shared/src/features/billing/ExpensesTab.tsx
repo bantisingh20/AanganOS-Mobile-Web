@@ -20,7 +20,7 @@ import { useListState } from '@shared/lib/hooks/useListState';
 import { RefreshButton } from '@shared/components/ui/refresh-button';
 import { EMPTY, formatDate, formatMoney } from '@shared/lib/format';
 import type { Option } from './billingConstants';
-import { ExpenseFormDialog } from './ExpenseFormDialog';
+import { ExpenseAttachmentLinks, ExpenseFormDialog } from './ExpenseFormDialog';
 
 export function ExpensesTab({
   communityId,
@@ -227,6 +227,7 @@ export function ExpensesTab({
               <div className="flex items-start justify-between gap-2">
                 <div className="min-w-0">
                   <div className="text-sm font-bold leading-tight text-foreground">{e.title}</div>
+                  <ExpenseAttachmentLinks attachments={e.attachments} className="mt-1" />
                   {!effectiveCommunityId && e.communityName ? <div className="text-xs text-muted-foreground">{e.communityName}</div> : null}
                 </div>
                 <Badge tone={isCredit ? 'success' : 'danger'} className="shrink-0 rounded-[3px] px-1.5 py-0 text-[10px]">
@@ -268,7 +269,10 @@ export function ExpensesTab({
                 return (
                   <TR key={e.id}>
                     {!effectiveCommunityId ? <TD className="px-2 py-1 text-[11px] text-muted-foreground">{e.communityName || EMPTY}</TD> : null}
-                    <TD className="px-2 py-1 text-xs font-semibold">{e.title}</TD>
+                    <TD className="px-2 py-1 text-xs font-semibold">
+                      {e.title}
+                      <ExpenseAttachmentLinks attachments={e.attachments} className="mt-0.5 font-normal" />
+                    </TD>
                     <TD className="px-2 py-1"><Badge tone="default" className="rounded-[3px] px-1.5 py-0 text-[10px]">{categoryLabel(e.category)}</Badge></TD>
                     <TD className="px-2 py-1">
                       <Badge tone={isCredit ? 'success' : 'danger'} className="rounded-[3px] px-1.5 py-0 text-[10px]">

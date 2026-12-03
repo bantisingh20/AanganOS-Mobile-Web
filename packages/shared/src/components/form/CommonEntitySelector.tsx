@@ -86,10 +86,10 @@ export function CommonEntitySelector({
   // If user is locked to a community (e.g. community admin), enforce it
   const effectiveCommunityId = scope.scopedCommunityId ?? internalCommunityId;
 
-  // 1. Fetch Organizations (Societies) for Superadmin
+  // 1. Fetch Organizations (Societies) for Superadmin or when unassigned
   const orgsQuery = useAsync(
-    (signal) => (scope.isPowerUser ? organizations.list({ pageSize: 100 }, { signal }).catch(() => null) : Promise.resolve(null)),
-    [scope.isPowerUser]
+    (signal) => (scope.isPowerUser || !scope.organizationId ? organizations.list({ pageSize: 100 }, { signal }).catch(() => null) : Promise.resolve(null)),
+    [scope.isPowerUser, scope.organizationId]
   );
 
   const orgOptions = useMemo(() => {
@@ -116,19 +116,23 @@ export function CommonEntitySelector({
     return (commsQuery.data?.items ?? []).map((c) => ({ value: c.id, label: c.name }));
   }, [scope.scopedCommunityId, user?.communityName, commsQuery.data]);
 
-  // 3. Fetch Units (Flats/Rooms) for selected Community
+  // 3. Fetch Units (Flats/Rooms) for selected Community or Organization
   const unitsQuery = useAsync(
     (signal) => {
-      if (level < 3 || !effectiveCommunityId) return Promise.resolve(null);
-      return unitsApi.list({ pageSize: 250 }, { communityId: effectiveCommunityId }, { signal }).catch(() => null);
+      if (level < 3) return Promise.resolve(null);
+      if (!effectiveCommunityId && !effectiveOrgId) return Promise.resolve(null);
+      return unitsApi.list({ pageSize: 250 }, {
+        ...(effectiveCommunityId ? { communityId: effectiveCommunityId } : {}),
+        ...(!effectiveCommunityId && effectiveOrgId ? { organizationId: effectiveOrgId } : {})
+      }, { signal }).catch(() => null);
     },
-    [level, effectiveCommunityId]
+    [level, effectiveCommunityId, effectiveOrgId]
   );
 
   const unitOptions = useMemo(() => {
     const raw = unitsQuery.data?.items ?? [];
-    return [...raw]
-      .sort((a, b) => unitLabel(a).localeCompare(unitLabel(b), undefined, { numeric: true, sensitivity: 'base' }))
+    // Units arrive in unit order from the API.
+    return raw
       .map((u) => ({
         value: u.id,
         label: u.floor ? `Flat ${unitLabel(u)} (${u.floor}F)` : `Flat ${unitLabel(u)}`,
@@ -177,7 +181,7 @@ export function CommonEntitySelector({
   return (
     <div className={`flex flex-wrap items-center gap-2 ${className}`}>
       {/* Level 1: Society (Organization) */}
-      {scope.isPowerUser ? (
+      {scope.isPowerUser || !scope.organizationId ? (
         <div className="flex flex-col gap-0.5 min-w-[150px]">
           {showLabels ? <span className="text-[10px] font-semibold text-muted-foreground uppercase flex items-center gap-1"><Building2 className="h-3 w-3" /> Society</span> : null}
           <Select value={effectiveOrgId ?? '__all__'} onValueChange={handleOrg}>
@@ -225,7 +229,7 @@ export function CommonEntitySelector({
       ) : null}
 
       {/* Level 3: Flat / Room (Unit) */}
-      {level >= 3 && effectiveCommunityId ? (
+      {level >= 3 ? (
         <div className="flex flex-col gap-0.5 min-w-[130px]">
           {showLabels ? <span className="text-[10px] font-semibold text-muted-foreground uppercase flex items-center gap-1"><Home className="h-3 w-3" /> Flat / Room</span> : null}
           <Select value={internalUnitId ?? '__all__'} onValueChange={handleUnit}>

@@ -144,7 +144,7 @@ export function AdminShell({ children }: { children: ReactNode }) {
                       </button>
                     </div>
                     <div className="min-h-0 flex-1 overflow-y-auto p-2.5">
-                      <NotificationInbox onChanged={refreshUnread} controlsRef={(h) => { inboxControls.current = h; }} />
+                      <NotificationInbox onChanged={refreshUnread} onNavigate={() => setNotifOpen(false)} controlsRef={(h) => { inboxControls.current = h; }} />
                     </div>
                   </div>
                 </>

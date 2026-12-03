@@ -1,7 +1,11 @@
 import { useEffect, useState } from 'react';
-import { User, Phone, Mail, BadgeCheck, Home as HomeIcon, Pencil } from 'lucide-react';
+import { User, Phone, Mail, BadgeCheck, Home as HomeIcon, Pencil, KeyRound } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
-import { residents } from '@shared/services';
+import { auth, residents } from '@shared/services';
+import { Dialog, DialogHeader } from '@shared/components/ui/dialog';
+import { PasswordField } from '@shared/components/form/PasswordField';
+import { OtpField } from '@shared/components/form/OtpField';
+import { tryToast } from '@shared/lib/withToast';
 import { useAsync, useAsyncAction } from '@shared/lib/hooks/useAsync';
 import { usePermission } from '@shared/lib/hooks/usePermission';
 import { initials } from '@shared/lib/format';
@@ -25,6 +29,7 @@ export function MyProfileScreen() {
   const unit = me.data?.units?.[0] ?? null;
 
   const [editing, setEditing] = useState(false);
+  const [pinOpen, setPinOpen] = useState(false);
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
 
@@ -95,9 +100,72 @@ export function MyProfileScreen() {
                 <InfoRow icon={HomeIcon} tint="#d97706" label={t('myProfile.unit')} value={unit ? unitLabel(unit) : t('myProfile.noUnit')} />
               </div>
             </section>
+
+            <button type="button" onClick={() => setPinOpen(true)} className="flex items-center gap-3 rounded-2xl bg-card p-4 text-left shadow-sm">
+              <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary">
+                <KeyRound className="h-5 w-5" />
+              </span>
+              <span className="min-w-0">
+                <span className="block text-[15px] font-bold">{t('common.setPin')}</span>
+                <span className="block text-xs text-muted-foreground">{t('common.setPinHint')}</span>
+              </span>
+            </button>
           </>
         )}
+      <SetPinDialog open={pinOpen} phone={resident?.phone ?? ''} onClose={() => setPinOpen(false)} />
     </PageShell>
+  );
+}
+
+/** Set or change the login PIN (configured 4 or 6 digits); the current password confirms it is the owner. */
+function SetPinDialog({ open, phone, onClose }: { open: boolean; phone: string; onClose: () => void }) {
+  const { t } = useTranslation();
+  const [current, setCurrent] = useState('');
+  const [pin, setPin] = useState('');
+  const [confirm, setConfirm] = useState('');
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+  const options = useAsync((signal) => (open && phone ? auth.loginOptions(phone, { signal }) : Promise.resolve(null)), [open, phone]);
+  const pinLength = options.data?.pinLength === 6 ? 6 : 4;
+
+  useEffect(() => {
+    if (!open) return;
+    setCurrent('');
+    setPin('');
+    setConfirm('');
+    setError('');
+  }, [open]);
+
+  const save = async () => {
+    if (busy) return;
+    if (pin.length !== pinLength) { setError(t('common.pinInvalid', { length: pinLength })); return; }
+    if (pin !== confirm) { setError(t('common.pinMismatch')); return; }
+    setError('');
+    setBusy(true);
+    try {
+      if (await tryToast(() => auth.setPin({ currentPassword: current, pin }), t('common.pinSaved'))) onClose();
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <Dialog open={open} onClose={onClose} className="max-w-md rounded-2xl p-5">
+      <DialogHeader title={t('common.setPin')} description={t('common.setPinHint')} />
+      <div className="flex flex-col gap-3 pt-1">
+        <PasswordField label={t('changePwd.current')} value={current} onChange={setCurrent} placeholder={t('changePwd.currentPlaceholder')} />
+        <div className="flex flex-col gap-1.5">
+          <span className="text-sm font-semibold">{t('common.newPin')}</span>
+          <OtpField key={`new-${pinLength}`} value={pin} onChange={setPin} length={pinLength} masked />
+        </div>
+        <div className="flex flex-col gap-1.5">
+          <span className="text-sm font-semibold">{t('common.confirmPin')}</span>
+          <OtpField key={`confirm-${pinLength}`} value={confirm} onChange={setConfirm} length={pinLength} masked error={!!error} />
+        </div>
+        {error ? <p className="text-xs font-medium text-destructive">{error}</p> : null}
+        <PrimaryButton label={t('common.setPin')} arrow={false} loading={busy} disabled={!current || pin.length !== pinLength || confirm.length !== pinLength} onClick={() => void save()} />
+      </div>
+    </Dialog>
   );
 }
 

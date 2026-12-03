@@ -14,11 +14,14 @@ export function RecordPaymentDialog({
   methodOptions,
   onClose,
   onDone,
+  submitForApproval = false,
 }: {
   bill: MaintenanceBill | null;
   methodOptions: Option[];
   onClose: () => void;
   onDone: () => void;
+  /** A resident paying their own bill: sent to the admins for approval instead of recorded as paid. */
+  submitForApproval?: boolean;
 }) {
   const { t } = useTranslation();
   const open = !!bill;
@@ -44,13 +47,17 @@ export function RecordPaymentDialog({
     if (busy || !canSubmit || !bill) return;
     setBusy(true);
     try {
-      const ok = await tryToast(() => maintenanceBilling.recordPayment({
+      const body = {
         maintenanceBillId: bill.id,
         amount: amountNum,
         method,
         ...(reference.trim() ? { reference: reference.trim() } : {}),
         ...(paidAt ? { paidAtUtc: new Date(paidAt).toISOString() } : {}),
-      }), t('billing.paymentRecorded'));
+      };
+      const ok = await tryToast(
+        () => (submitForApproval ? maintenanceBilling.submitPayment(body) : maintenanceBilling.recordPayment(body)),
+        submitForApproval ? t('billing.paymentSubmitted') : t('billing.paymentRecorded'),
+      );
       if (ok) onDone();
     } finally {
       setBusy(false);
@@ -59,7 +66,7 @@ export function RecordPaymentDialog({
 
   return (
     <Dialog open={open} onClose={onClose} className="max-w-lg rounded-lg p-5">
-      <DialogHeader title={t('billing.recordPaymentTitle')} />
+      <DialogHeader title={submitForApproval ? t('billing.submitPaymentTitle') : t('billing.recordPaymentTitle')} />
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 pt-1">
         <div>
           <label className="mb-1 block text-xs font-medium text-foreground">{t('billing.amount')} *</label>
@@ -124,7 +131,7 @@ export function RecordPaymentDialog({
           disabled={busy || !canSubmit}
           className="h-8.5 px-4 rounded-[4px] text-xs font-medium"
         >
-          {t('billing.recordPayment')}
+          {submitForApproval ? t('billing.submitPayment') : t('billing.recordPayment')}
         </Button>
       </div>
     </Dialog>

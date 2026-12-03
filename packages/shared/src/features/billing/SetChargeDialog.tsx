@@ -52,7 +52,6 @@ export function SetChargeDialog({
   const unitOptions = useMemo<Option[]>(
     () =>
       [...(unitsQuery.data ?? [])]
-        .sort((a, b) => unitLabel(a).localeCompare(unitLabel(b), undefined, { numeric: true, sensitivity: 'base' }))
         .map((u) => ({
           value: u.id,
           label: u.floor ? `${unitLabel(u)} · Floor ${u.floor}` : unitLabel(u),

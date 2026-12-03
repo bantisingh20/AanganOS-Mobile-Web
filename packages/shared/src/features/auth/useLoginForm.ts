@@ -23,6 +23,9 @@ export function useLoginForm({ onSuccess, onError }: LoginFormOptions = {}) {
   const { login } = useAuth();
   const [identifier, setIdentifier] = useState('');
   const [password, setPassword] = useState('');
+  // Sign in with the login PIN instead of the password (app login screen).
+  const [pin, setPin] = useState('');
+  const [usePin, setUsePin] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<FormErrorView>(NO_ERROR);
 
@@ -32,8 +35,8 @@ export function useLoginForm({ onSuccess, onError }: LoginFormOptions = {}) {
     setError(NO_ERROR);
     try {
       const id = identifier.trim();
-      const result = await login({ identifier: id, password, platform: 'web' });
-      await onSuccess?.(result, { identifier: id, password });
+      const result = await login(usePin ? { identifier: id, pin, platform: 'web' } : { identifier: id, password, platform: 'web' });
+      await onSuccess?.(result, { identifier: id, password: usePin ? '' : password });
     } catch (err) {
       const view = toFormError(err);
       if (err instanceof ApiRequestError && err.code === 'UNAUTHENTICATED' && !/lock/i.test(err.message)) {
@@ -47,5 +50,5 @@ export function useLoginForm({ onSuccess, onError }: LoginFormOptions = {}) {
     }
   };
 
-  return { identifier, setIdentifier, password, setPassword, submitting, error, submit };
+  return { identifier, setIdentifier, password, setPassword, pin, setPin, usePin, setUsePin, submitting, error, submit };
 }

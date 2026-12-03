@@ -1,4 +1,5 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { Users, Plus, Pencil, Trash2, Ban, CircleCheck, Phone, Mail, Check, X } from 'lucide-react';
 import { Input } from '@shared/components/ui/input';
 import { Dialog, DialogHeader } from '@shared/components/ui/dialog';
@@ -58,7 +59,15 @@ function PeopleManagement({ onBack, initialStatusTab = 'all', allowedTabs = PEOP
   const compact = useIsCompact();
   const isMobile = compact;
 
-  const [status, setStatus] = useState<PeopleStatusTab>(initialStatusTab);
+  // A notification link can open a tab directly, e.g. /residents?status=pending.
+  const [searchParams] = useSearchParams();
+  const linkedStatus = searchParams.get('status') as PeopleStatusTab | null;
+  const [status, setStatus] = useState<PeopleStatusTab>(
+    linkedStatus && allowedTabs.includes(linkedStatus) ? linkedStatus : initialStatusTab,
+  );
+  useEffect(() => {
+    if (linkedStatus && allowedTabs.includes(linkedStatus)) setStatus(linkedStatus);
+  }, [linkedStatus, allowedTabs]);
   const [approvingId, setApprovingId] = useState<string | null>(null);
   const [rejecting, setRejecting] = useState<Resident | null>(null);
   const list = useListState(isMobile ? 25 : 10);

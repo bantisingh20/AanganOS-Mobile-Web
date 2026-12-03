@@ -30,7 +30,10 @@ export interface LoginResponse {
 
 export interface LoginRequest {
   identifier: string;
-  password: string;
+  /** Send the password, or `pin` instead. */
+  password?: string;
+  /** Login PIN (4-6 digits), used instead of the password. */
+  pin?: string;
   platform?: string;
 }
 
@@ -134,6 +137,16 @@ export class AuthService {
       body: request,
       anonymous: true,
     });
+  }
+
+  /** Whether the account for this number has a login PIN (the login screen then shows PIN first). */
+  loginOptions(identifier: string, options?: { signal?: AbortSignal }): Promise<{ hasPin: boolean; pinLength: number }> {
+    return this.api.post<{ hasPin: boolean; pinLength: number }>('/api/v1/auth/login-options', { body: { identifier }, anonymous: true, ...options });
+  }
+
+  /** Set or change the login PIN of the signed-in user (current password required). */
+  setPin(request: { currentPassword: string; pin: string }): Promise<{ pinSet: boolean }> {
+    return this.api.post<{ pinSet: boolean }>('/api/v1/auth/pin', { body: request });
   }
 
   changePassword(request: ChangePasswordRequest): Promise<{ passwordChanged: boolean }> {

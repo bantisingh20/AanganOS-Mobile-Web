@@ -18,6 +18,8 @@ export interface BillingCommonDialogsProps {
   bulkCharging: boolean;
   approvalsCommunityId: string | null;
   payingBill: MaintenanceBill | null;
+  /** The bill being paid is the user’s own: send it for approval. */
+  payingForApproval?: boolean;
   confirmWaive: MaintenanceBill | null;
   confirmBusy: boolean;
   canApprovePayment: boolean;
@@ -39,6 +41,7 @@ export function BillingCommonDialogs({
   bulkCharging,
   approvalsCommunityId,
   payingBill,
+  payingForApproval = false,
   confirmWaive,
   confirmBusy,
   canApprovePayment,
@@ -70,6 +73,7 @@ export function BillingCommonDialogs({
 
       <RecordPaymentDialog
         bill={payingBill}
+        submitForApproval={payingForApproval}
         methodOptions={PAYMENT_METHODS.map((m) => ({ value: m, label: PAYMENT_METHOD_LABELS[m] ?? m }))}
         onClose={onClosePaying}
         onDone={() => {

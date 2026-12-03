@@ -52,9 +52,7 @@ export function BulkSetChargeDialog({
   );
   const unitItems = useMemo(
     () =>
-      [...(unitsQuery.data ?? [])].sort((a, b) =>
-        unitLabel(a).localeCompare(unitLabel(b), undefined, { numeric: true, sensitivity: 'base' })
-      ),
+      unitsQuery.data ?? [],
     [unitsQuery.data]
   );
 

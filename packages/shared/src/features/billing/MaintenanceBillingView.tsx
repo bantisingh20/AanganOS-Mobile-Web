@@ -1,5 +1,6 @@
-import { useState } from 'react';
-import { Plus, Receipt, ShieldCheck } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
+import { Plus, Receipt } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 
 import { Button } from '@shared/components/ui/button';
@@ -73,8 +74,21 @@ function MaintenanceBilling({ permKey, onBack }: MaintenanceBillingViewProps) {
   const [charging, setCharging] = useState(false);
   const [bulkCharging, setBulkCharging] = useState(false);
   const [addingExpense, setAddingExpense] = useState(false);
-  const [approvalsCommunityId, setApprovalsCommunityId] = useState<string | null>(null);
+  // A "payment awaiting approval" notification links here as /billing?approvals=<communityId>
+  // and opens the approval list straight away.
+  const [searchParams, setSearchParams] = useSearchParams();
+  const linkedApprovals = searchParams.get('approvals');
+  const [approvalsCommunityId, setApprovalsCommunityId] = useState<string | null>(linkedApprovals);
+  useEffect(() => {
+    if (linkedApprovals === null) return;
+    setApprovalsCommunityId(linkedApprovals);
+    const next = new URLSearchParams(searchParams);
+    next.delete('approvals');
+    setSearchParams(next, { replace: true });
+  }, [linkedApprovals, searchParams, setSearchParams]);
   const [payingBill, setPayingBill] = useState<MaintenanceBill | null>(null);
+  // Paying from My Bills sends the payment to the admins for approval.
+  const [payingForApproval, setPayingForApproval] = useState(false);
   const [confirmWaive, setConfirmWaive] = useState<MaintenanceBill | null>(null);
   const [confirmBusy, setConfirmBusy] = useState(false);
   const [refreshSeed, setRefreshSeed] = useState(0);
@@ -85,6 +99,8 @@ function MaintenanceBilling({ permKey, onBack }: MaintenanceBillingViewProps) {
 
   const tabs: { key: Tab; label: string }[] = [
     { key: 'dashboard', label: t('billing.tabDashboard') },
+    { key: 'myBills', label: t('billing.tabMyBills') },
+    { key: 'pendingDues', label: t('billing.tabPendingDues') },
     { key: 'expenses', label: t('billing.tabExpenses') },
     { key: 'bills', label: t('billing.tabBills') },
     { key: 'charges', label: t('billing.tabCharges') },
@@ -110,6 +126,7 @@ function MaintenanceBilling({ permKey, onBack }: MaintenanceBillingViewProps) {
       bulkCharging={bulkCharging}
       approvalsCommunityId={approvalsCommunityId}
       payingBill={payingBill}
+      payingForApproval={payingForApproval}
       confirmWaive={confirmWaive}
       confirmBusy={confirmBusy}
       canApprovePayment={canApprovePayment}
@@ -147,10 +164,35 @@ function MaintenanceBilling({ permKey, onBack }: MaintenanceBillingViewProps) {
           canEditBill={canEditBill}
           canApprovePayment={canApprovePayment}
           canAddBill={canAddBill}
-          onPayBill={(b) => setPayingBill(b)}
+          onPayBill={(b) => { setPayingForApproval(false); setPayingBill(b); }}
           onWaiveBill={(b) => setConfirmWaive(b)}
           onReviewApprovals={(commId) => setApprovalsCommunityId(commId)}
           onOpenGenerate={() => setGenerating(true)}
+        />
+      )}
+
+      {(tab === 'myBills' || tab === 'pendingDues') && (
+        <BillsTab
+          key={tab} // fresh list per tab, so one tab's rows never show under the other
+          mode={tab === 'myBills' ? 'mine' : 'pending'}
+          effectiveCommunityId={effectiveCommunityId}
+          effectiveOrgId={effectiveOrgId}
+          showCommunityCol={tab === 'pendingDues' && showCommunityCol}
+          showOrgFilter={scope.showOrgFilter}
+          showCommunityFilter={scope.showCommunityFilter}
+          filterOrgId={filterOrgId}
+          filterCommunityId={filterCommunityId}
+          onOrgChange={(o) => {
+            setFilterOrgId(o);
+            setFilterCommunityId(null);
+          }}
+          onCommunityChange={setFilterCommunityId}
+          canRecordPayment={tab === 'myBills' || canRecordPayment}
+          canEditBill={tab === 'pendingDues' && canEditBill}
+          canApprovePayment={canApprovePayment}
+          onPayBill={(b) => { setPayingForApproval(tab === 'myBills'); setPayingBill(b); }}
+          onWaiveBill={(b) => setConfirmWaive(b)}
+          onReviewApprovals={(commId) => setApprovalsCommunityId(commId)}
         />
       )}
 
@@ -198,28 +240,9 @@ function MaintenanceBilling({ permKey, onBack }: MaintenanceBillingViewProps) {
     </div>
   );
 
+  // Header keeps only Generate Bills; Review Approval sits in the Bills tab, charges in the Charges tab.
   const headerActions = (
     <>
-      {canApprovePayment ? (
-        <Button type="button" variant="outline" onClick={() => setApprovalsCommunityId(effectiveCommunityId ?? '')}
-          className="h-7 rounded-[4px] border-border/80 px-2.5 text-[11px] font-medium">
-          <ShieldCheck className="mr-1 h-3 w-3" />
-          {t('billing.reviewApproval')}
-        </Button>
-      ) : null}
-      {canAddCharge ? (
-        <>
-          <Button type="button" variant="outline" onClick={() => setBulkCharging(true)}
-            className="h-7 rounded-[4px] border-border/80 px-2.5 text-[11px] font-medium">
-            {t('billing.bulkSet')}
-          </Button>
-          <Button type="button" variant="outline" onClick={() => setCharging(true)}
-            className="h-7 rounded-[4px] border-border/80 px-2.5 text-[11px] font-medium">
-            <Plus className="mr-1 h-3 w-3" />
-            {t('billing.setCharge')}
-          </Button>
-        </>
-      ) : null}
       {canAddBill ? (
         <Button type="button" onClick={() => setGenerating(true)} className="h-7 rounded-[4px] px-2.5 text-[11px] font-medium">
           <Plus className="mr-1 h-3 w-3" />

@@ -73,11 +73,8 @@ export function ChargesTab({
     if (internalUnitId) {
       raw = raw.filter((c) => c.unitId === internalUnitId);
     }
-    return [...raw].sort((a, b) => {
-      const uA = (a.unitNumber ?? a.unitId ?? '').trim();
-      const uB = (b.unitNumber ?? b.unitId ?? '').trim();
-      return uA.localeCompare(uB, undefined, { numeric: true, sensitivity: 'base' });
-    });
+    // Charges arrive in unit order from the API.
+    return raw;
   }, [query.data, internalUnitId]);
 
   const reload = () => setReloadKey((k) => k + 1);
