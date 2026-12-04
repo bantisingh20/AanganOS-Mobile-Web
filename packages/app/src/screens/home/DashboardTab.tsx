@@ -132,7 +132,7 @@ export function DashboardTab({
         onSos={() => navigate('/sos')}
       />
 
-      <div className="flex flex-col gap-4 px-4 -mt-6 pb-8">
+      <div className="flex flex-col gap-4 px-4 mt-8 pb-8">
         {/* 2. NEEDS ATTENTION BAR (IF ANY) */}
         {tasks.length > 0 ? (
           <section className="flex flex-col gap-2">
