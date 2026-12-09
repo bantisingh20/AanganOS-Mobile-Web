@@ -53,7 +53,7 @@ export function ParcelsScreen() {
                   <span className="capitalize">{p.category}</span>
                   <span>·</span>
                   <span>{formatDate(p.receivedAtUtc)}</span>
-                  {p.isPriority ? <span className="rounded-full bg-destructive/10 px-1.5 py-0.5 font-bold text-destructive">{t('parcels.priority')}</span> : null}
+                  {p.isPriority ? <span className="rounded-full bg-destructive/10 px-1.5 py-0.5 font-bold text-destructive">{t('common.priority')}</span> : null}
                 </div>
               </div>
             </article>

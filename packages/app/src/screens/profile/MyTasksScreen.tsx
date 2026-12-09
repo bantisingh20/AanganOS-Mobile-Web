@@ -134,7 +134,7 @@ export function MyTasksScreen() {
               onClick={() => reject(c)}
               className="flex-1 rounded-xl border-2 border-destructive/30 py-2 text-sm font-bold text-destructive disabled:opacity-50"
             >
-              {t('myTasks.reject')}
+              {t('common.reject')}
             </button>
             <button
               type="button"
@@ -142,7 +142,7 @@ export function MyTasksScreen() {
               onClick={() => approve(c)}
               className="flex-1 rounded-xl bg-primary py-2 text-sm font-bold text-primary-foreground disabled:opacity-50"
             >
-              {t('myTasks.approve')}
+              {t('common.approve')}
             </button>
           </div>
         );
@@ -155,7 +155,7 @@ export function MyTasksScreen() {
               onClick={() => { setRejectingResident(c); setRejectReason(''); }}
               className="flex-1 rounded-xl border-2 border-rose-300 py-2 text-sm font-bold text-rose-600 hover:bg-rose-50 dark:border-rose-800 dark:hover:bg-rose-950/40 disabled:opacity-50 transition-colors"
             >
-              {t('residents.reject', 'Reject')}
+              {t('common.reject', 'Reject')}
             </button>
             <button
               type="button"
@@ -163,7 +163,7 @@ export function MyTasksScreen() {
               onClick={() => approveResident(c)}
               className="flex-1 rounded-xl bg-emerald-600 py-2 text-sm font-bold text-white hover:bg-emerald-700 disabled:opacity-50 transition-colors"
             >
-              {t('residents.approve', 'Verify')}
+              {t('common.approve', 'Verify')}
             </button>
           </div>
         );
@@ -248,7 +248,7 @@ export function MyTasksScreen() {
                 onClick={() => setType(ft)}
                 className={cn('rounded-full px-3 py-1.5 text-xs font-bold transition-colors', type === ft ? 'bg-primary text-primary-foreground' : 'bg-muted text-muted-foreground')}
               >
-                {ft === 'all' ? t('myTasks.all') : labelFor(ft)}
+                {ft === 'all' ? t('common.all') : labelFor(ft)}
               </button>
             ))}
           </div>
@@ -298,7 +298,7 @@ export function MyTasksScreen() {
         />
         <DialogFooter>
           <Button variant="outline" onClick={() => setRejectingResident(null)} className="h-9 rounded-lg text-xs">{t('common.cancel')}</Button>
-          <Button onClick={confirmRejectResident} disabled={rejectingBusy || !rejectReason.trim()} className="h-9 rounded-lg bg-rose-600 text-xs hover:bg-rose-700">{t('residents.reject', 'Reject')}</Button>
+          <Button onClick={confirmRejectResident} disabled={rejectingBusy || !rejectReason.trim()} className="h-9 rounded-lg bg-rose-600 text-xs hover:bg-rose-700">{t('common.reject', 'Reject')}</Button>
         </DialogFooter>
       </Dialog>
     </PageShell>

@@ -19,41 +19,31 @@ import { EMPTY, formatMoney } from '@shared/lib/format';
 
 export function ChargesTab({
   communityId,
-  organizationId,
   canAdd = true,
   canEdit = true,
   canDelete = true,
   onOpenSet,
   onOpenBulk,
   onCommunityChange,
-  onOrgChange,
 }: {
   communityId?: string;
-  organizationId?: string;
   canAdd?: boolean;
   canEdit?: boolean;
   canDelete?: boolean;
   onOpenSet?: () => void;
   onOpenBulk?: () => void;
   onCommunityChange?: (communityId: string | null) => void;
-  onOrgChange?: (orgId: string | null) => void;
 }) {
   const { t } = useTranslation();
   const compact = useIsCompact();
   const scope = useScope();
-  const [internalOrgId, setInternalOrgId] = useState<string | null>(organizationId ?? scope.organizationId ?? null);
   const [internalCommunityId, setInternalCommunityId] = useState<string | null>(communityId ?? scope.scopedCommunityId ?? null);
   const [internalUnitId, setInternalUnitId] = useState<string | null>(null);
-
-  useEffect(() => {
-    if (organizationId !== undefined) setInternalOrgId(organizationId);
-  }, [organizationId]);
 
   useEffect(() => {
     if (communityId !== undefined) setInternalCommunityId(communityId);
   }, [communityId]);
 
-  const effectiveOrgId = internalOrgId || (scope.organizationId ?? undefined);
   const effectiveCommunityId = internalCommunityId || (scope.scopedCommunityId ?? undefined);
 
   const [reloadKey, setReloadKey] = useState(0);
@@ -62,10 +52,8 @@ export function ChargesTab({
 
   const query = useAsync(
     (signal) =>
-      effectiveCommunityId || effectiveOrgId
-        ? maintenanceBilling.listCharges(effectiveCommunityId ?? undefined, effectiveOrgId ?? undefined, { signal }).catch(() => [] as MaintenanceCharge[])
-        : Promise.resolve([] as MaintenanceCharge[]),
-    [effectiveCommunityId, effectiveOrgId, reloadKey]
+      maintenanceBilling.listCharges(effectiveCommunityId ?? undefined, { signal }).catch(() => [] as MaintenanceCharge[]),
+    [effectiveCommunityId, reloadKey]
   );
 
   const items = useMemo(() => {
@@ -99,16 +87,8 @@ export function ChargesTab({
   const renderFilters = (layout: FilterLayout) => (
     <CommonEntitySelector
       level={3}
-      selectedOrgId={effectiveOrgId}
       selectedCommunityId={effectiveCommunityId}
       selectedUnitId={internalUnitId}
-      onOrgChange={(o) => {
-        setInternalOrgId(o);
-        setInternalCommunityId(null);
-        setInternalUnitId(null);
-        onOrgChange?.(o);
-        onCommunityChange?.(null);
-      }}
       onCommunityChange={(c) => {
         setInternalCommunityId(c);
         setInternalUnitId(null);
@@ -156,16 +136,14 @@ export function ChargesTab({
         items={items}
         keyOf={(c) => c.id}
         loading={query.loading}
-        emptyText={!effectiveOrgId && !effectiveCommunityId
-          ? t('billing.selectScopeForCharges', { defaultValue: 'Select a society and wing to view charges' })
-          : t('billing.empty')}
+        emptyText={t('billing.empty')}
         renderCard={(c) => (
           <div className="flex items-center justify-between gap-3">
             <div className="min-w-0">
               <div className="flex items-center gap-2">
                 <span className="text-sm font-semibold text-foreground">{c.unitNumber ?? c.unitId}</span>
                 <Badge tone={c.isActive ? 'success' : 'muted'} className="rounded-[3px] px-1.5 py-0 text-[10px]">
-                  {c.isActive ? t('billing.active') : t('billing.inactive')}
+                  {c.isActive ? t('common.active') : t('common.inactive')}
                 </Badge>
               </div>
               {!effectiveCommunityId && c.communityName ? <div className="text-xs text-muted-foreground">{c.communityName}</div> : null}
@@ -173,7 +151,7 @@ export function ChargesTab({
               {c.label ? <div className="text-xs text-muted-foreground">{c.label}</div> : null}
             </div>
             {canDelete ? (
-              <button type="button" onClick={() => setConfirmDelete(c)} aria-label={t('billing.delete')} className={deleteBtn}>
+              <button type="button" onClick={() => setConfirmDelete(c)} aria-label={t('common.delete')} className={deleteBtn}>
                 <Trash2 className="h-4 w-4" />
               </button>
             ) : null}
@@ -183,11 +161,11 @@ export function ChargesTab({
           <Table>
             <THead>
               <TR>
-                {!effectiveCommunityId ? <TH className="px-2 py-1.5 text-[10.5px]">{t('billing.colCommunity')}</TH> : null}
-                <TH className="px-2 py-1.5 text-[10.5px]">{t('billing.colUnit')}</TH>
+                {!effectiveCommunityId ? <TH className="px-2 py-1.5 text-[10.5px]">{t('common.community')}</TH> : null}
+                <TH className="px-2 py-1.5 text-[10.5px]">{t('common.unit')}</TH>
                 <TH className="px-2 py-1.5 text-right text-[10.5px]">{t('billing.monthlyAmount')}</TH>
                 <TH className="px-2 py-1.5 text-[10.5px]">{t('billing.chargeLabel')}</TH>
-                <TH className="w-24 px-2 py-1.5 text-[10.5px]">{t('billing.colStatus')}</TH>
+                <TH className="w-24 px-2 py-1.5 text-[10.5px]">{t('common.status')}</TH>
                 {canDelete || canEdit ? <TH className="w-16 px-2 py-1.5 text-right text-[10.5px]">{t('common.actions')}</TH> : null}
               </TR>
             </THead>
@@ -201,13 +179,13 @@ export function ChargesTab({
                   <TD className="px-2 py-1">
                     <Badge tone={c.isActive ? 'success' : 'muted'} className="rounded-[3px] px-1.5 py-0 text-[10px]">
                       <span className="mr-1 h-1 w-1 rounded-full bg-current opacity-70" />
-                      {c.isActive ? t('billing.active') : t('billing.inactive')}
+                      {c.isActive ? t('common.active') : t('common.inactive')}
                     </Badge>
                   </TD>
                   {canDelete || canEdit ? (
                     <TD className="px-2 py-1 text-right">
                       {canDelete ? (
-                        <button type="button" onClick={() => setConfirmDelete(c)} aria-label={t('billing.delete')} className={deleteBtn}>
+                        <button type="button" onClick={() => setConfirmDelete(c)} aria-label={t('common.delete')} className={deleteBtn}>
                           <Trash2 className="h-3 w-3" />
                         </button>
                       ) : null}
@@ -223,9 +201,9 @@ export function ChargesTab({
       <ConfirmDialog
         open={!!confirmDelete}
         tone="danger"
-        title={t('billing.delete')}
+        title={t('common.delete')}
         description={t('billing.chargeDeleteConfirm')}
-        confirmLabel={t('billing.delete')}
+        confirmLabel={t('common.delete')}
         cancelLabel={t('common.cancel')}
         busy={confirmBusy}
         onConfirm={doDelete}

@@ -194,7 +194,7 @@ export function InlinePermissionsTab({
     <div className="space-y-2">
       {/* 1. Role Selection Pills */}
       <div className="flex items-center gap-1.5 overflow-x-auto pb-1 no-scrollbar rounded-md border border-border/80 bg-card p-1.5">
-        <span className="text-[11px] font-semibold text-muted-foreground shrink-0 px-1">{t('roles.roleLabel')}:</span>
+        <span className="text-[11px] font-semibold text-muted-foreground shrink-0 px-1">{t('common.role')}:</span>
         {allRolesList.map((r) => {
           const isSel = r.id === currentRole.id;
           return (
@@ -229,7 +229,7 @@ export function InlinePermissionsTab({
             </Button>
           )}
           <Button size="sm" onClick={saveRolePermissions} disabled={savingBusy} className="h-7 px-3 rounded-[4px] text-[11px] font-medium">
-            <Check className="h-3 w-3 stroke-[2.5] mr-1" />{savingBusy ? t('common.saving') : hasUnsavedChanges ? t('units.saveChanges') : t('common.saved')}
+            <Check className="h-3 w-3 stroke-[2.5] mr-1" />{savingBusy ? t('common.saving') : hasUnsavedChanges ? t('common.saveChanges') : t('common.saved')}
           </Button>
         </div>
       </div>
@@ -239,7 +239,7 @@ export function InlinePermissionsTab({
         <div className="flex items-center gap-1">
           <button type="button" onClick={() => setPermSurface('Web')} className={`h-6.5 px-2.5 rounded-[4px] text-[11px] font-medium transition-colors ${permSurface === 'Web' ? 'bg-primary text-primary-foreground' : 'text-muted-foreground hover:text-foreground'}`}>{t('roles.surfaceAdmin')}</button>
           <button type="button" onClick={() => setPermSurface('Mobile')} className={`h-6.5 px-2.5 rounded-[4px] text-[11px] font-medium transition-colors ${permSurface === 'Mobile' ? 'bg-primary text-primary-foreground' : 'text-muted-foreground hover:text-foreground'}`}>{t('roles.surfaceApp')}</button>
-          <button type="button" onClick={() => setPermSurface('Common')} className={`h-6.5 px-2.5 rounded-[4px] text-[11px] font-medium transition-colors ${permSurface === 'Common' ? 'bg-primary text-primary-foreground' : 'text-muted-foreground hover:text-foreground'}`}>{t('roles.surfaceCommon')}</button>
+          <button type="button" onClick={() => setPermSurface('Common')} className={`h-6.5 px-2.5 rounded-[4px] text-[11px] font-medium transition-colors ${permSurface === 'Common' ? 'bg-primary text-primary-foreground' : 'text-muted-foreground hover:text-foreground'}`}>{t('common.common')}</button>
           <button type="button" onClick={() => setPermSurface('all')} className={`h-6.5 px-2 rounded-[4px] text-[11px] font-medium transition-colors ${permSurface === 'all' ? 'bg-primary text-primary-foreground' : 'text-muted-foreground hover:text-foreground'}`}>{t('roles.surfaceAll')}</button>
           <button type="button" onClick={collapsed.size > 0 ? () => setCollapsed(new Set()) : () => setCollapsed(new Set(allTreeRows.filter((r) => r.hasChildren).map((r) => r.id)))} className="h-6.5 px-2 rounded-[4px] text-[10.5px] font-medium border border-border/80 hover:bg-muted/50 ml-1.5 text-muted-foreground hover:text-foreground inline-flex items-center gap-1">
             <ChevronsUpDown className="h-3 w-3" />
@@ -251,7 +251,7 @@ export function InlinePermissionsTab({
           <button type="button" onClick={() => applyPreset('full')} className="h-6 px-2 rounded-[4px] text-[10px] font-medium border border-border/80 hover:bg-muted/50">{t('roles.presetFull')}</button>
           <button type="button" onClick={() => applyPreset('operator')} className="h-6 px-2 rounded-[4px] text-[10px] font-medium border border-border/80 hover:bg-muted/50">{t('roles.presetOperator')}</button>
           <button type="button" onClick={() => applyPreset('view')} className="h-6 px-2 rounded-[4px] text-[10px] font-medium border border-border/80 hover:bg-muted/50">{t('roles.presetView')}</button>
-          <button type="button" onClick={() => applyPreset('clear')} className="h-6 px-2 rounded-[4px] text-[10px] font-medium border border-border/80 text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40">{t('roles.presetClear')}</button>
+          <button type="button" onClick={() => applyPreset('clear')} className="h-6 px-2 rounded-[4px] text-[10px] font-medium border border-border/80 text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40">{t('common.clear')}</button>
         </div>
       </div>
 
@@ -287,7 +287,7 @@ export function InlinePermissionsTab({
                     </th>
                   ))}
                   <th className="py-1.5 px-3 text-[10.5px] font-semibold">{t('roles.extraPermissions')}</th>
-                  <th className="py-1.5 px-3 text-right text-[10.5px] font-semibold w-20">{t('roles.rowAll')}</th>
+                  <th className="py-1.5 px-3 text-right text-[10.5px] font-semibold w-20">{t('common.all')}</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-border/60">
@@ -321,7 +321,7 @@ export function InlinePermissionsTab({
                               </span>
                               {row.surface === SURFACE_COMMON && (
                                 <Badge tone="success" className="text-[9px] px-1 py-0 rounded-[3px] font-medium">
-                                  {t('menuMgmt.surfaceCommon', 'Common')}
+                                  {t('common.common', 'Common')}
                                 </Badge>
                               )}
                               {row.hasChildren && (

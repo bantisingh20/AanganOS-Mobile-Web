@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { setSessionOrganizationId } from '@shared/lib/hooks/useScope';
 import { Building2, Plus, Pencil, Trash2, CalendarClock, Building, CheckCircle2 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { Button } from '@shared/components/ui/button';
@@ -122,7 +123,7 @@ export function OrganizationsPage() {
   const statusBadge = (org: Organization) => (org.hasActiveAdmin ? (
     <Badge tone="success" className="text-[10px] px-1.5 py-0 rounded">
       <span className="h-1 w-1 rounded-full bg-emerald-500 mr-1" />
-      {t('orgs.active')}
+      {t('common.active')}
     </Badge>
   ) : (
     <Badge tone="warning" className="text-[10px] px-1.5 py-0 rounded">
@@ -134,7 +135,7 @@ export function OrganizationsPage() {
   const communitiesButton = (org: Organization) => (
     <button
       type="button"
-      onClick={() => navigate(`/communities?organizationId=${org.id}`)}
+      onClick={() => { setSessionOrganizationId(org.id); navigate('/communities'); }}
       className={cn('inline-flex items-center gap-1 border border-border/80 bg-muted/50 font-medium text-foreground hover:bg-accent',
         compact ? 'h-9 rounded-lg px-2.5 text-xs' : 'rounded-[3px] px-2 py-0.5 text-[10.5px]')}
     >
@@ -185,7 +186,7 @@ export function OrganizationsPage() {
         trailing={(
           <>
             <span className={cn('text-muted-foreground', compact ? 'text-xs' : 'text-[11px]')}>
-              {t('orgs.total')}: <span className="font-semibold text-foreground">{total}</span>
+              {t('common.total')}: <span className="font-semibold text-foreground">{total}</span>
             </span>
             <RefreshButton onClick={reload} loading={orgQuery.loading} />
           </>
@@ -242,12 +243,12 @@ export function OrganizationsPage() {
             <THead>
               <TR className="border-b border-border bg-muted/40">
                 <TH className="w-10 py-1.5 px-2 text-center text-[10.5px] font-semibold">#</TH>
-                <TH className="py-1.5 px-2 text-[10.5px] font-semibold">{t('orgs.colOrganization')}</TH>
+                <TH className="py-1.5 px-2 text-[10.5px] font-semibold">{t('common.organization')}</TH>
                 <TH className="py-1.5 px-2 text-[10.5px] font-semibold">{t('orgs.colType')}</TH>
                 <TH className="py-1.5 px-2 text-[10.5px] font-semibold">{t('orgs.colCommunities')}</TH>
-                <TH className="py-1.5 px-2 text-[10.5px] font-semibold">{t('orgs.colStatus')}</TH>
+                <TH className="py-1.5 px-2 text-[10.5px] font-semibold">{t('common.status')}</TH>
                 <TH className="py-1.5 px-2 text-[10.5px] font-semibold">{t('orgs.colSubscription')}</TH>
-                <TH className="w-28 py-1.5 px-2 text-right text-[10.5px] font-semibold">{t('orgs.colActions')}</TH>
+                <TH className="w-28 py-1.5 px-2 text-right text-[10.5px] font-semibold">{t('common.actions')}</TH>
               </TR>
             </THead>
             <TBody>
@@ -306,7 +307,7 @@ export function OrganizationsPage() {
         title={t('orgs.activateTitle')}
         description={confirmActivate ? t('orgs.activateConfirm', { name: confirmActivate.name }) : ''}
         confirmLabel={t('orgs.activate')}
-        cancelLabel={t('orgs.cancel')}
+        cancelLabel={t('common.cancel')}
         busy={confirmBusy}
         onConfirm={doActivate}
         onClose={() => setConfirmActivate(null)}
@@ -318,7 +319,7 @@ export function OrganizationsPage() {
         title={t('orgs.deleteTitle')}
         description={confirmDelete ? t('orgs.deleteConfirm', { name: confirmDelete.name }) : ''}
         confirmLabel={t('orgs.delete')}
-        cancelLabel={t('orgs.cancel')}
+        cancelLabel={t('common.cancel')}
         busy={confirmBusy}
         onConfirm={doDelete}
         onClose={() => setConfirmDelete(null)}

@@ -79,7 +79,7 @@ export function App() {
           <Route path="/users" element={<RequireAuth><PeopleManagementView /></RequireAuth>} />
           <Route path="/menu-management" element={<RequireAuth><MenuManagementPage /></RequireAuth>} />
           <Route path="/master-data" element={<RequireAuth><MasterDataMenuPage /></RequireAuth>} />
-          <Route path="/master-menu" element={<RequireAuth><MasterDataMenuPage /></RequireAuth>} />
+          <Route path="/master-menu" element={<RedirectTo to="/menu-management" />} />
           <Route path="/config" element={<RequireAuth><ConfigPage /></RequireAuth>} />
           <Route path="/roles" element={<RequireAuth><RolesPage /></RequireAuth>} />
           <Route path="/communication-test" element={<RequireAuth><CommunicationTestPage /></RequireAuth>} />

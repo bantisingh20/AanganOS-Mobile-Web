@@ -21,7 +21,6 @@ export interface AmenityListFilters {
   amenityType?: string;
   status?: string;
   communityId?: string;
-  organizationId?: string;
 }
 
 export interface CreateAmenityBody {
@@ -52,7 +51,6 @@ export class AmenitiesClient {
       amenityType: filters.amenityType,
       status: filters.status,
       communityId: filters.communityId,
-      organizationId: filters.organizationId,
     });
     return this.api.get<PagedData<Amenity>>(`/api/v1/amenities${qs}`, options);
   }

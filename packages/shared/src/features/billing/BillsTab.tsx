@@ -61,13 +61,9 @@ function ResidentAvatar({ photoFileId, name }: { photoFileId?: string | null; na
 
 export function BillsTab({
   effectiveCommunityId,
-  effectiveOrgId,
   showCommunityCol,
-  showOrgFilter: _showOrgFilter,
   showCommunityFilter: _showCommunityFilter,
-  filterOrgId,
   filterCommunityId,
-  onOrgChange,
   onCommunityChange,
   canRecordPayment,
   canEditBill,
@@ -80,13 +76,9 @@ export function BillsTab({
   mode = 'all',
 }: {
   effectiveCommunityId?: string;
-  effectiveOrgId?: string;
   showCommunityCol: boolean;
-  showOrgFilter: boolean;
   showCommunityFilter: boolean;
-  filterOrgId: string | null;
   filterCommunityId: string | null;
-  onOrgChange: (orgId: string | null) => void;
   onCommunityChange: (commId: string | null) => void;
   canRecordPayment: boolean;
   canEditBill: boolean;
@@ -142,7 +134,6 @@ export function BillsTab({
         { search: search.trim() || undefined, page, pageSize },
         {
           ...(effectiveCommunityId ? { communityId: effectiveCommunityId } : {}),
-          ...(!effectiveCommunityId && effectiveOrgId ? { organizationId: effectiveOrgId } : {}),
           ...(unitFilter ? { unitId: unitFilter } : {}),
           ...(statusFilter !== ALL ? { status: statusFilter } : {}),
           ...(yearFilter ? { periodYear: yearFilter } : {}),
@@ -151,15 +142,15 @@ export function BillsTab({
         },
         { signal }
       )).catch(() => null),
-    [mine, pendingMode, search, effectiveCommunityId, effectiveOrgId, unitFilter, statusFilter, yearFilter, periodMonth, page, pageSize, reloadKey]
+    [mine, pendingMode, search, effectiveCommunityId, unitFilter, statusFilter, yearFilter, periodMonth, page, pageSize, reloadKey]
   );
 
   // Pending dues month by month, from the collection summary (same wing / society scope).
   const summaryQuery = useAsync(
     (signal) => (pendingMode
-      ? maintenanceBilling.collectionSummary(effectiveCommunityId, effectiveCommunityId ? undefined : effectiveOrgId, { signal }).catch(() => null)
+      ? maintenanceBilling.collectionSummary(effectiveCommunityId, { signal }).catch(() => null)
       : Promise.resolve(null)),
-    [pendingMode, effectiveCommunityId, effectiveOrgId, reloadKey]
+    [pendingMode, effectiveCommunityId, reloadKey]
   );
   const byMonth = summaryQuery.data?.byMonth ?? [];
   const byUnit = summaryQuery.data?.byUnit ?? [];
@@ -223,8 +214,8 @@ export function BillsTab({
             type="button"
             disabled={busy}
             onClick={() => void decide(paymentId, true)}
-            aria-label={t('billing.approve')}
-            title={b.pendingPaymentAmount != null ? `${t('billing.approve')} ${formatMoney(b.pendingPaymentAmount, { decimals: true })}` : t('billing.approve')}
+            aria-label={t('common.approve')}
+            title={b.pendingPaymentAmount != null ? `${t('common.approve')} ${formatMoney(b.pendingPaymentAmount, { decimals: true })}` : t('common.approve')}
             className={`flex ${actionSize} items-center justify-center border border-emerald-300 text-emerald-600 hover:bg-emerald-50 disabled:opacity-50 dark:border-emerald-800 dark:hover:bg-emerald-950/40`}
           >
             <Check className="h-3 w-3" />
@@ -233,8 +224,8 @@ export function BillsTab({
             type="button"
             disabled={busy}
             onClick={() => void decide(paymentId, false)}
-            aria-label={t('billing.reject')}
-            title={t('billing.reject')}
+            aria-label={t('common.reject')}
+            title={t('common.reject')}
             className={`flex ${actionSize} items-center justify-center border border-rose-300 text-rose-600 hover:bg-rose-50 disabled:opacity-50 dark:border-rose-800 dark:hover:bg-rose-950/40`}
           >
             <X className="h-3 w-3" />
@@ -273,14 +264,14 @@ export function BillsTab({
   };
 
   const activeFilters = (statusFilter !== ALL && !pendingMode ? 1 : 0) + (periodMonth !== ALL ? 1 : 0) + (yearFilter ? 1 : 0)
-    + (unitFilter ? 1 : 0) + (filterOrgId ? 1 : 0) + (filterCommunityId ? 1 : 0);
+    + (unitFilter ? 1 : 0) + (filterCommunityId ? 1 : 0);
   const resetFilters = () => { setStatusFilter(ALL); setPeriodMonth(ALL); setPeriodYear(''); setUnitFilter(null); list.resetPage(); };
 
   const statusSelect = (layout: FilterLayout) => (
     <Select value={statusFilter} onValueChange={(v) => { setStatusFilter(v); list.resetPage(); }}>
-      <SelectTrigger className={filterControlClass(layout, 'w-28')}><SelectValue placeholder={t('billing.allStatuses')} /></SelectTrigger>
+      <SelectTrigger className={filterControlClass(layout, 'w-28')}><SelectValue placeholder={t('common.allStatuses')} /></SelectTrigger>
       <SelectContent>
-        <SelectItem value={ALL} className="text-xs">{t('billing.allStatuses')}</SelectItem>
+        <SelectItem value={ALL} className="text-xs">{t('common.allStatuses')}</SelectItem>
         {statusOptions.map((o) => <SelectItem key={o.value} value={o.value} className="text-xs">{o.label}</SelectItem>)}
         {mode === 'all' ? (
           <SelectItem value={PENDING_APPROVAL_FILTER} className="text-xs">{t('billing.pendingApproval')}</SelectItem>
@@ -294,15 +285,8 @@ export function BillsTab({
     <>
       <CommonEntitySelector
         level={pendingMode ? 2 : 3}
-        selectedOrgId={effectiveOrgId}
         selectedCommunityId={effectiveCommunityId}
         selectedUnitId={unitFilter}
-        onOrgChange={(o) => {
-          onOrgChange(o);
-          onCommunityChange(null);
-          setUnitFilter(null);
-          list.resetPage();
-        }}
         onCommunityChange={(c) => {
           onCommunityChange(c);
           setUnitFilter(null);
@@ -393,9 +377,9 @@ export function BillsTab({
               <Table>
                 <THead>
                   <TR>
-                    <TH className="px-2 py-1.5 text-[10.5px]">{t('billing.colUnit')}</TH>
+                    <TH className="px-2 py-1.5 text-[10.5px]">{t('common.unit')}</TH>
                     <TH className="px-2 py-1.5 text-[10.5px]">{t('billing.colResident')}</TH>
-                    {showCommunityCol ? <TH className="px-2 py-1.5 text-[10.5px]">{t('billing.colCommunity')}</TH> : null}
+                    {showCommunityCol ? <TH className="px-2 py-1.5 text-[10.5px]">{t('common.community')}</TH> : null}
                     <TH className="px-2 py-1.5 text-right text-[10.5px]">{t('billing.colMonthsPending')}</TH>
                     <TH className="px-2 py-1.5 text-[10.5px]">{t('billing.colPendingSince')}</TH>
                     <TH className="px-2 py-1.5 text-right text-[10.5px]">{t('billing.colPending')}</TH>
@@ -437,7 +421,7 @@ export function BillsTab({
                 <TR>
                   <TH className="px-2 py-1.5 text-[10.5px]">{t('billing.colPeriod')}</TH>
                   <TH className="px-2 py-1.5 text-right text-[10.5px]">{t('billing.colUnitsPending')}</TH>
-                  <TH className="px-2 py-1.5 text-right text-[10.5px]">{t('billing.colAmount')}</TH>
+                  <TH className="px-2 py-1.5 text-right text-[10.5px]">{t('common.amount')}</TH>
                   <TH className="px-2 py-1.5 text-right text-[10.5px]">{t('billing.colPending')}</TH>
                 </TR>
               </THead>
@@ -479,7 +463,7 @@ export function BillsTab({
             </div>
             <div className="grid grid-cols-3 gap-2 rounded-lg bg-muted/40 p-2 text-center">
               <div>
-                <div className="text-[10px] uppercase text-muted-foreground">{t('billing.colAmount')}</div>
+                <div className="text-[10px] uppercase text-muted-foreground">{t('common.amount')}</div>
                 <div className="text-sm font-semibold">{formatMoney(b.amount, { decimals: true })}</div>
               </div>
               <div>
@@ -487,12 +471,12 @@ export function BillsTab({
                 <div className="text-sm font-semibold text-emerald-600">{formatMoney(b.amountPaid, { decimals: true })}</div>
               </div>
               <div>
-                <div className="text-[10px] uppercase text-muted-foreground">{t('billing.colDue')}</div>
+                <div className="text-[10px] uppercase text-muted-foreground">{t('common.dueDate')}</div>
                 <div className="text-sm font-semibold text-rose-600">{formatMoney(b.amountDue, { decimals: true })}</div>
               </div>
             </div>
             <div className="flex items-center justify-between gap-2 text-xs">
-              <span className="text-muted-foreground">{t('billing.colDueDate')}: {formatDate(b.dueDateUtc)} · {formatPeriod(b.periodYear, b.periodMonth)}</span>
+              <span className="text-muted-foreground">{t('common.dueDate')}: {formatDate(b.dueDateUtc)} · {formatPeriod(b.periodYear, b.periodMonth)}</span>
               <BillRowActions b={b} />
             </div>
           </>
@@ -502,14 +486,14 @@ export function BillsTab({
             <THead>
               <TR>
                 <TH className="w-10 px-2 py-1.5 text-center text-[10.5px]">#</TH>
-                {showCommunityCol ? <TH className="w-36 px-2 py-1.5 text-[10.5px]">{t('billing.colCommunity')}</TH> : null}
-                <TH className="w-28 px-2 py-1.5 text-[10.5px]">{t('billing.colUnit')}</TH>
+                {showCommunityCol ? <TH className="w-36 px-2 py-1.5 text-[10.5px]">{t('common.community')}</TH> : null}
+                <TH className="w-28 px-2 py-1.5 text-[10.5px]">{t('common.unit')}</TH>
                 <TH className="w-24 px-2 py-1.5 text-[10.5px]">{t('billing.colPeriod')}</TH>
-                <TH className="px-2 py-1.5 text-right text-[10.5px]">{t('billing.colAmount')}</TH>
+                <TH className="px-2 py-1.5 text-right text-[10.5px]">{t('common.amount')}</TH>
                 <TH className="px-2 py-1.5 text-right text-[10.5px]">{t('billing.colPaid')}</TH>
-                <TH className="px-2 py-1.5 text-right text-[10.5px]">{t('billing.colDue')}</TH>
-                <TH className="w-24 px-2 py-1.5 text-[10.5px]">{t('billing.colDueDate')}</TH>
-                <TH className="w-28 px-2 py-1.5 text-[10.5px]">{t('billing.colStatus')}</TH>
+                <TH className="px-2 py-1.5 text-right text-[10.5px]">{t('common.dueDate')}</TH>
+                <TH className="w-24 px-2 py-1.5 text-[10.5px]">{t('common.dueDate')}</TH>
+                <TH className="w-28 px-2 py-1.5 text-[10.5px]">{t('common.status')}</TH>
                 <TH className="w-20 px-2 py-1.5 text-right text-[10.5px]">{t('common.actions')}</TH>
               </TR>
             </THead>

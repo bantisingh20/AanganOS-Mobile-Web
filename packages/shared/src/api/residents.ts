@@ -42,7 +42,6 @@ export interface ResidentListFilters {
   verificationStatus?: string;
   residentType?: string;
   communityId?: string;
-  organizationId?: string;
 }
 
 export interface ResidentHouseholdUnit {
@@ -123,7 +122,6 @@ export interface AddEmergencyContactBody {
 
 export interface CreateResidentBody {
   communityId?: string | null;
-  organizationId?: string | null;
 
   name: string;
   residentType: string;
@@ -182,7 +180,6 @@ export class ResidentsClient {
       verificationStatus: filters.verificationStatus,
       residentType: filters.residentType,
       communityId: filters.communityId,
-      organizationId: filters.organizationId,
     });
     return this.api.get<PagedData<Resident>>(`/api/v1/residents${qs}`, options);
   }

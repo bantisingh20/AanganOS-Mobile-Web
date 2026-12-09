@@ -6,6 +6,7 @@ import {
 import { useTranslation } from 'react-i18next';
 import { residents, units as unitsApi, masterData } from '@shared/services';
 import { useAsync, useAsyncAction } from '@shared/lib/hooks/useAsync';
+import { useFormState } from '@shared/lib/hooks/useFormState';
 import { usePermission } from '@shared/lib/hooks/usePermission';
 import type { ResidentHouseholdUnit } from '@shared/api/residents';
 import { PageShell } from '@shared/components/layout';
@@ -111,7 +112,7 @@ function UnitCard({ unit, communityId }: { unit: ResidentHouseholdUnit; communit
           <div className="min-w-0 flex-1">
             <div className="text-[11px] font-semibold uppercase tracking-wider text-white/70">{t('myHousehold.units')}</div>
             <div className="truncate text-2xl font-extrabold leading-tight">{unitLabel(unit)}</div>
-            <div className="truncate text-xs capitalize text-white/85">{unit.relationship}{unit.floor ? ` · ${t('myHousehold.floor')} ${unit.floor}` : ''}</div>
+            <div className="truncate text-xs capitalize text-white/85">{unit.relationship}{unit.floor ? ` · ${t('common.floor')} ${unit.floor}` : ''}</div>
           </div>
         </div>
         {/* stat strip */}
@@ -282,12 +283,22 @@ function relationshipOptions(t: (k: string) => string): SelectOption[] {
   ];
 }
 
+interface MemberForm { name: string; phone: string; email: string; rel: string | null }
+const EMPTY_MEMBER_FORM: MemberForm = { name: '', phone: '', email: '', rel: null };
+
+interface ContactForm { name: string; phone: string; rel: string | null }
+const EMPTY_CONTACT_FORM: ContactForm = { name: '', phone: '', rel: null };
+
+interface VehicleForm { reg: string; type: string | null }
+const EMPTY_VEHICLE_FORM: VehicleForm = { reg: '', type: null };
+
+interface PetForm { name: string; type: string | null }
+const EMPTY_PET_FORM: PetForm = { name: '', type: null };
+
 function AddMemberSheet({ unitId, communityId, addingOwner, onClose, onSaved }: { unitId: string; communityId: string; addingOwner: boolean; onClose: () => void; onSaved: () => void }) {
   const { t } = useTranslation();
-  const [name, setName] = useState('');
-  const [phone, setPhone] = useState('');
-  const [email, setEmail] = useState('');
-  const [rel, setRel] = useState<string | null>(null);
+  const form = useFormState<MemberForm>(EMPTY_MEMBER_FORM);
+  const { name, phone, email, rel } = form.values;
   const save = useAsyncAction(async () => {
     const member = await residents.create({
       communityId, name: name.trim(), residentType: addingOwner ? 'owner' : 'family_member',
@@ -300,14 +311,14 @@ function AddMemberSheet({ unitId, communityId, addingOwner, onClose, onSaved }: 
   const valid = name.trim().length > 0 && (addingOwner || !!rel);
   return (
     <BottomSheet open onClose={onClose} title={addingOwner ? t('myHousehold.addOwner') : t('myHousehold.addMember')}
-      footer={<PrimaryButton label={t('myHousehold.add')} loading={save.running} disabled={!valid} onClick={() => void save.run()} />}>
+      footer={<PrimaryButton label={t('common.add')} loading={save.running} disabled={!valid} onClick={() => void save.run()} />}>
       <div className="flex flex-col gap-3">
         {save.error ? <FormBanner message={save.error.message} /> : null}
         {addingOwner ? <p className="rounded-xl bg-accent px-3 py-2 text-xs text-accent-foreground">{t('myHousehold.ownerNote')}</p> : null}
-        <TextField label={t('myHousehold.fullName')} requiredMark value={name} onChange={(e) => setName(e.target.value)} placeholder={t('myHousehold.fullNamePlaceholder')} />
-        {!addingOwner ? <SelectField label={t('myHousehold.relationship')} required value={rel} options={relationshipOptions(t)} placeholder={t('myHousehold.selectRelationship')} onChange={setRel} /> : null}
-        <PhoneField label={t('myHousehold.contactPhone')} value={phone} onChange={setPhone} />
-        <TextField label={t('myHousehold.emailOptional')} type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder={t('myHousehold.emailPlaceholder')} />
+        <TextField label={t('common.fullName')} requiredMark {...form.bind('name')} placeholder={t('myHousehold.fullNamePlaceholder')} />
+        {!addingOwner ? <SelectField label={t('myHousehold.relationship')} required value={rel} options={relationshipOptions(t)} placeholder={t('myHousehold.selectRelationship')} onChange={(v) => form.setField('rel', v)} /> : null}
+        <PhoneField label={t('common.phone')} value={phone} onChange={(v) => form.setField('phone', v)} />
+        <TextField label={t('common.email')} type="email" {...form.bind('email')} placeholder={t('common.emailPlaceholder')} />
       </div>
     </BottomSheet>
   );
@@ -315,9 +326,8 @@ function AddMemberSheet({ unitId, communityId, addingOwner, onClose, onSaved }: 
 
 function AddContactSheet({ residentId, onClose, onSaved }: { residentId: string; onClose: () => void; onSaved: () => void }) {
   const { t } = useTranslation();
-  const [name, setName] = useState('');
-  const [phone, setPhone] = useState('');
-  const [rel, setRel] = useState<string | null>(null);
+  const form = useFormState<ContactForm>(EMPTY_CONTACT_FORM);
+  const { name, phone, rel } = form.values;
   const save = useAsyncAction(async () => {
     await residents.addEmergencyContact(residentId, { name: name.trim(), phone: phone.trim(), relationship: rel! });
     onSaved();
@@ -325,12 +335,12 @@ function AddContactSheet({ residentId, onClose, onSaved }: { residentId: string;
   const valid = name.trim().length > 0 && phone.trim().length > 0 && !!rel;
   return (
     <BottomSheet open onClose={onClose} title={t('myHousehold.addContact')}
-      footer={<PrimaryButton label={t('myHousehold.add')} loading={save.running} disabled={!valid} onClick={() => void save.run()} />}>
+      footer={<PrimaryButton label={t('common.add')} loading={save.running} disabled={!valid} onClick={() => void save.run()} />}>
       <div className="flex flex-col gap-3">
         {save.error ? <FormBanner message={save.error.message} /> : null}
-        <TextField label={t('myHousehold.contactName')} requiredMark value={name} onChange={(e) => setName(e.target.value)} placeholder={t('myHousehold.contactNamePlaceholder')} />
-        <PhoneField label={t('myHousehold.contactPhone')} value={phone} onChange={setPhone} />
-        <SelectField label={t('myHousehold.relationship')} required value={rel} options={relationshipOptions(t)} placeholder={t('myHousehold.selectRelationship')} onChange={setRel} />
+        <TextField label={t('common.name')} requiredMark {...form.bind('name')} placeholder={t('common.fullName')} />
+        <PhoneField label={t('common.phone')} value={phone} onChange={(v) => form.setField('phone', v)} />
+        <SelectField label={t('myHousehold.relationship')} required value={rel} options={relationshipOptions(t)} placeholder={t('myHousehold.selectRelationship')} onChange={(v) => form.setField('rel', v)} />
       </div>
     </BottomSheet>
   );
@@ -338,8 +348,8 @@ function AddContactSheet({ residentId, onClose, onSaved }: { residentId: string;
 
 function AddVehicleSheet({ unitId, communityId, onClose, onSaved }: { unitId: string; communityId: string; onClose: () => void; onSaved: () => void }) {
   const { t } = useTranslation();
-  const [reg, setReg] = useState('');
-  const [type, setType] = useState<string | null>(null);
+  const form = useFormState<VehicleForm>(EMPTY_VEHICLE_FORM);
+  const { reg, type } = form.values;
   const cats = useAsync((signal) => masterData.list('Vehicle_Type', communityId, { signal }).catch(() => []), [communityId]);
   const options: SelectOption[] = (cats.data ?? []).map((c) => ({ value: c.code, label: c.label }));
   const save = useAsyncAction(async () => {
@@ -350,12 +360,12 @@ function AddVehicleSheet({ unitId, communityId, onClose, onSaved }: { unitId: st
   const PreviewIcon = type ? vehicleIcon(type) : Car;
   return (
     <BottomSheet open onClose={onClose} title={t('myHousehold.addVehicle')}
-      footer={<PrimaryButton label={t('myHousehold.add')} loading={save.running} disabled={!valid} onClick={() => void save.run()} />}>
+      footer={<PrimaryButton label={t('common.add')} loading={save.running} disabled={!valid} onClick={() => void save.run()} />}>
       <div className="flex flex-col gap-3">
         {save.error ? <FormBanner message={save.error.message} /> : null}
         <div className="mx-auto flex h-20 w-20 items-center justify-center rounded-2xl bg-[#cf55001f]"><PreviewIcon className="h-10 w-10" style={{ color: '#cf5500' }} /></div>
-        <SelectField label={t('myHousehold.vehicleType')} required value={type} options={options} placeholder={t('myHousehold.selectVehicleType')} onChange={setType} />
-        <TextField label={t('myHousehold.registrationNumber')} requiredMark value={reg} onChange={(e) => setReg(e.target.value.toUpperCase())} placeholder={t('myHousehold.regPlaceholder')} />
+        <SelectField label={t('myHousehold.vehicleType')} required value={type} options={options} placeholder={t('myHousehold.selectVehicleType')} onChange={(v) => form.setField('type', v)} />
+        <TextField label={t('myHousehold.registrationNumber')} requiredMark value={reg} onChange={(e) => form.setField('reg', e.target.value.toUpperCase())} placeholder={t('myHousehold.regPlaceholder')} />
       </div>
     </BottomSheet>
   );
@@ -363,8 +373,8 @@ function AddVehicleSheet({ unitId, communityId, onClose, onSaved }: { unitId: st
 
 function AddPetSheet({ unitId, communityId, onClose, onSaved }: { unitId: string; communityId: string; onClose: () => void; onSaved: () => void }) {
   const { t } = useTranslation();
-  const [name, setName] = useState('');
-  const [type, setType] = useState<string | null>(null);
+  const form = useFormState<PetForm>(EMPTY_PET_FORM);
+  const { name, type } = form.values;
   const cats = useAsync((signal) => masterData.list('Pet_Type', communityId, { signal }).catch(() => []), [communityId]);
   const fallback: SelectOption[] = [
     { value: 'dog', label: 'Dog' }, { value: 'cat', label: 'Cat' }, { value: 'bird', label: 'Bird' }, { value: 'other', label: 'Other' },
@@ -377,12 +387,12 @@ function AddPetSheet({ unitId, communityId, onClose, onSaved }: { unitId: string
   const valid = !!type;
   return (
     <BottomSheet open onClose={onClose} title={t('myHousehold.addPet')}
-      footer={<PrimaryButton label={t('myHousehold.add')} loading={save.running} disabled={!valid} onClick={() => void save.run()} />}>
+      footer={<PrimaryButton label={t('common.add')} loading={save.running} disabled={!valid} onClick={() => void save.run()} />}>
       <div className="flex flex-col gap-3">
         {save.error ? <FormBanner message={save.error.message} /> : null}
         <div className="mx-auto flex h-20 w-20 items-center justify-center rounded-2xl bg-[#8250df1f]"><PawPrint className="h-10 w-10" style={{ color: '#8250df' }} /></div>
-        <SelectField label={t('myHousehold.petType')} required value={type} options={options} placeholder={t('myHousehold.selectPetType')} onChange={setType} />
-        <TextField label={t('myHousehold.petName')} value={name} onChange={(e) => setName(e.target.value)} placeholder={t('myHousehold.petNamePlaceholder')} />
+        <SelectField label={t('myHousehold.petType')} required value={type} options={options} placeholder={t('myHousehold.selectPetType')} onChange={(v) => form.setField('type', v)} />
+        <TextField label={t('myHousehold.petName')} {...form.bind('name')} placeholder={t('myHousehold.petNamePlaceholder')} />
       </div>
     </BottomSheet>
   );

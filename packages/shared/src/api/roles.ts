@@ -9,6 +9,9 @@ export interface PermissionGrant {
 
 export interface Role {
   id: string;
+  /** Stable key used in code (checks, assigning a role). Never changes. */
+  code: string;
+  /** Display name — show this in the UI. */
   name: string;
   scope: number;
   communityId: string | null;
@@ -18,6 +21,8 @@ export interface Role {
 
 export interface DefineRoleBody {
   name: string;
+  /** Required when creating; ignored on update. */
+  code?: string;
   scope: number;
   communityId?: string | null;
   permissions: PermissionGrant[];

@@ -235,7 +235,7 @@ export function VerifyPassScreen() {
                 <div className="flex flex-col gap-1">
                   <h2 className="text-xl font-extrabold">{result.pass.visitorName}</h2>
                   <p className="text-sm text-muted-foreground">
-                    {result.pass.hostUnitNumber ? `${t('verifyPass.unit')} ${result.pass.hostUnitNumber}` : ''}
+                    {result.pass.hostUnitNumber ? `${t('common.unit')} ${result.pass.hostUnitNumber}` : ''}
                     {result.pass.vehicleNumber ? ` · ${result.pass.vehicleNumber}` : ''}
                   </p>
                   <p className="text-sm text-muted-foreground">

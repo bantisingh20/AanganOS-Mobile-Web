@@ -11,13 +11,11 @@ import { formatPeriod } from './billingConstants';
 
 export function ApprovalsDialog({
   communityId,
-  organizationId,
   canApprove = true,
   onClose,
   onDone,
 }: {
   communityId: string | null;
-  organizationId?: string;
   canApprove?: boolean;
   onClose: () => void;
   onDone: () => void;
@@ -30,9 +28,9 @@ export function ApprovalsDialog({
   const query = useAsync(
     (signal) =>
       open
-        ? maintenanceBilling.listPendingPayments(communityId || undefined, organizationId, { signal }).catch(() => [] as PendingPayment[])
+        ? maintenanceBilling.listPendingPayments(communityId || undefined, { signal }).catch(() => [] as PendingPayment[])
         : Promise.resolve([] as PendingPayment[]),
-    [open, communityId, organizationId, reloadKey]
+    [open, communityId, reloadKey]
   );
 
   const items = query.data ?? [];
@@ -85,7 +83,7 @@ export function ApprovalsDialog({
                       onClick={() => act(p, false)}
                       className="h-7 px-2.5 rounded-[4px] text-xs text-rose-600 hover:bg-rose-50 border-rose-300 dark:border-rose-800 dark:hover:bg-rose-950/40"
                     >
-                      {t('billing.reject')}
+                      {t('common.reject')}
                     </Button>
                     <Button
                       type="button"
@@ -93,7 +91,7 @@ export function ApprovalsDialog({
                       onClick={() => act(p, true)}
                       className="h-7 px-2.5 rounded-[4px] text-xs bg-emerald-600 hover:bg-emerald-700 text-white"
                     >
-                      {t('billing.approve')}
+                      {t('common.approve')}
                     </Button>
                   </div>
                 ) : null}

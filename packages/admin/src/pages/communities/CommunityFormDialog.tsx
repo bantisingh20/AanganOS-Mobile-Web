@@ -10,6 +10,15 @@ import type { Community } from '@shared/api/communities';
 import type { Organization } from '@shared/api/organizations';
 import { useAsync } from '@shared/lib/hooks/useAsync';
 import { tryToast } from '@shared/lib/withToast';
+import { useFormState } from '@shared/lib/hooks/useFormState';
+
+interface CommunityForm {
+  name: string;
+  code: string;
+  orgId: string;
+}
+
+const EMPTY_FORM: CommunityForm = { name: '', code: '', orgId: '' };
 
 export function CommunityFormDialog({
   open,
@@ -26,9 +35,9 @@ export function CommunityFormDialog({
 }) {
   const { t } = useTranslation();
   const isEdit = !!community;
-  const [name, setName] = useState('');
-  const [code, setCode] = useState('');
-  const [orgId, setOrgId] = useState('');
+  const form = useFormState<CommunityForm>(EMPTY_FORM);
+  const { values } = form;
+  const { name, code, orgId } = values;
   const [busy, setBusy] = useState(false);
 
   const orgQuery = useAsync(
@@ -42,15 +51,18 @@ export function CommunityFormDialog({
 
   useEffect(() => {
     if (!open) return;
-    setName(community?.name ?? '');
-    setCode(community?.code ?? '');
-    setOrgId(presetOrgId ?? '');
+    form.reset({
+      name: community?.name ?? '',
+      code: community?.code ?? '',
+      orgId: presetOrgId ?? '',
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, community, presetOrgId]);
 
   const submit = async () => {
     if (busy || !name.trim()) return;
     if (!isEdit && !orgId) {
-      toast.error(t('communities.selectOrg'));
+      toast.error(t('common.selectOrganization'));
       return;
     }
     setBusy(true);
@@ -74,8 +86,8 @@ export function CommunityFormDialog({
       <div className="flex flex-col gap-3 pt-1">
         {!isEdit && (
           <div>
-            <label className="mb-1 block text-xs font-medium text-foreground">{t('communities.organization')} *</label>
-            <Select value={orgId} onValueChange={setOrgId}>
+            <label className="mb-1 block text-xs font-medium text-foreground">{t('common.organization')} *</label>
+            <Select value={orgId} onValueChange={(v) => form.setField('orgId', v)}>
               <SelectTrigger className="h-9 w-full rounded-[4px] text-xs bg-background">
                 <SelectValue placeholder={t('communities.selectOrgPlaceholder')} />
               </SelectTrigger>
@@ -94,8 +106,7 @@ export function CommunityFormDialog({
           <label className="mb-1 block text-xs font-medium text-foreground">{t('communities.name')} *</label>
           <Input
             autoFocus
-            value={name}
-            onChange={(e) => setName(e.target.value)}
+            {...form.bind('name')}
             placeholder={t('communities.namePlaceholder')}
             maxLength={256}
             onKeyDown={(e) => {
@@ -109,7 +120,7 @@ export function CommunityFormDialog({
           <label className="mb-1 block text-xs font-medium text-foreground">{t('communities.code')}</label>
           <Input
             value={code}
-            onChange={(e) => setCode(e.target.value.replace(/\s+/g, ''))}
+            onChange={(e) => form.setField('code', e.target.value.replace(/\s+/g, ''))}
             placeholder={t('communities.codePlaceholder')}
             maxLength={20}
             onKeyDown={(e) => {
@@ -136,7 +147,7 @@ export function CommunityFormDialog({
           disabled={busy || !name.trim()}
           className="h-8.5 px-4 rounded-[4px] text-xs font-medium"
         >
-          {isEdit ? t('communities.saveChanges') : t('communities.createCommunity')}
+          {isEdit ? t('common.saveChanges') : t('communities.createCommunity')}
         </Button>
       </div>
     </Dialog>

@@ -15,6 +15,7 @@ import type { ConfigRow, UpsertConfigBody } from '@shared/api/config';
 import { useAsync } from '@shared/lib/hooks/useAsync';
 import { tryToast } from '@shared/lib/withToast';
 import { useListState } from '@shared/lib/hooks/useListState';
+import { useFormState } from '@shared/lib/hooks/useFormState';
 import { EMPTY } from '@shared/lib/format';
 import { fetchOrgPage, fetchCommunityPage, resolveOrgLabel, resolveCommunityLabel } from '@shared/lib/entityFetchers';
 import { PageShell, FilterBar, DataList } from '@shared/components/layout';
@@ -24,6 +25,16 @@ import { cn } from '@shared/lib/utils';
 const SCOPE_PLATFORM = 0;
 const SCOPE_COMMUNITY = 1;
 const SCOPE_ORGANIZATION = 2;
+
+interface ConfigForm {
+  key: string;
+  scope: string;
+  organizationId: string;
+  communityId: string;
+  value: string;
+}
+
+const EMPTY_FORM: ConfigForm = { key: '', scope: String(SCOPE_PLATFORM), organizationId: '', communityId: '', value: '' };
 
 export function ConfigPage() {
   const { t } = useTranslation();
@@ -52,7 +63,7 @@ export function ConfigPage() {
   const target = (row: ConfigRow): string => {
     if (row.scope === SCOPE_ORGANIZATION) return row.organizationId ? (orgName.get(row.organizationId) ?? row.organizationId) : EMPTY;
     if (row.scope === SCOPE_COMMUNITY) return row.communityId ? (commName.get(row.communityId) ?? row.communityId) : EMPTY;
-    return t('config.allCommunities');
+    return t('common.allCommunities');
   };
 
   const doDelete = async () => {
@@ -68,10 +79,10 @@ export function ConfigPage() {
   const actionIcon = compact ? 'h-4 w-4' : 'h-3 w-3';
   const rowActions = (row: ConfigRow) => (
     <div className="flex items-center justify-end gap-1 shrink-0">
-      <button type="button" onClick={() => setEditing(row)} title={t('config.edit')} className={cn('flex items-center justify-center border border-border/80 text-muted-foreground hover:text-primary transition-colors', actionSize)}>
+      <button type="button" onClick={() => setEditing(row)} title={t('common.edit')} className={cn('flex items-center justify-center border border-border/80 text-muted-foreground hover:text-primary transition-colors', actionSize)}>
         <Pencil className={actionIcon} />
       </button>
-      <button type="button" onClick={() => setConfirmDelete(row)} title={t('config.delete')} className={cn('flex items-center justify-center border border-rose-300 text-rose-600 hover:bg-rose-50 dark:border-rose-800 dark:hover:bg-rose-950/40 transition-colors', actionSize)}>
+      <button type="button" onClick={() => setConfirmDelete(row)} title={t('common.delete')} className={cn('flex items-center justify-center border border-rose-300 text-rose-600 hover:bg-rose-50 dark:border-rose-800 dark:hover:bg-rose-950/40 transition-colors', actionSize)}>
         <Trash2 className={actionIcon} />
       </button>
     </div>
@@ -152,7 +163,7 @@ export function ConfigPage() {
 
       <ConfigFormDialog open={creating} onClose={() => setCreating(false)} onSaved={() => { setCreating(false); reload(); }} />
       <ConfigFormDialog open={!!editing} row={editing} onClose={() => setEditing(null)} onSaved={() => { setEditing(null); reload(); }} />
-      <ConfirmDialog open={!!confirmDelete} tone="danger" title={t('config.delete')} description={confirmDelete ? t('config.deleteConfirm', { key: confirmDelete.key }) : ''} confirmLabel={t('config.delete')} cancelLabel={t('common.cancel')} busy={confirmBusy} onConfirm={doDelete} onClose={() => setConfirmDelete(null)} />
+      <ConfirmDialog open={!!confirmDelete} tone="danger" title={t('common.delete')} description={confirmDelete ? t('config.deleteConfirm', { key: confirmDelete.key }) : ''} confirmLabel={t('common.delete')} cancelLabel={t('common.cancel')} busy={confirmBusy} onConfirm={doDelete} onClose={() => setConfirmDelete(null)} />
     </PageShell>
   );
 }
@@ -160,20 +171,21 @@ export function ConfigPage() {
 function ConfigFormDialog({ open, row, onClose, onSaved }: { open: boolean; row?: ConfigRow | null; onClose: () => void; onSaved: () => void }) {
   const { t } = useTranslation();
   const isEdit = !!row;
-  const [key, setKey] = useState('');
-  const [scope, setScope] = useState(String(SCOPE_PLATFORM));
-  const [organizationId, setOrganizationId] = useState('');
-  const [communityId, setCommunityId] = useState('');
-  const [value, setValue] = useState('');
+  const form = useFormState<ConfigForm>(EMPTY_FORM);
+  const { values } = form;
+  const { key, scope, organizationId, communityId, value } = values;
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
     if (!open) return;
-    setKey(row?.key ?? '');
-    setScope(String(row?.scope ?? SCOPE_PLATFORM));
-    setOrganizationId(row?.organizationId ?? '');
-    setCommunityId(row?.communityId ?? '');
-    setValue(row?.value ?? '');
+    form.reset({
+      key: row?.key ?? '',
+      scope: String(row?.scope ?? SCOPE_PLATFORM),
+      organizationId: row?.organizationId ?? '',
+      communityId: row?.communityId ?? '',
+      value: row?.value ?? '',
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, row]);
 
   const scopeNum = Number.parseInt(scope, 10);
@@ -200,11 +212,11 @@ function ConfigFormDialog({ open, row, onClose, onSaved }: { open: boolean; row?
       <form onSubmit={submit} className="flex flex-col gap-3 pt-1">
         <div>
           <label className="mb-1 block text-xs font-medium text-foreground">{t('config.keyLabel')} *</label>
-          <Input autoFocus value={key} disabled={isEdit} onChange={(e) => setKey(e.target.value)} placeholder={t('config.keyPlaceholder')} maxLength={200} className="h-9 text-xs rounded-[4px]" />
+          <Input autoFocus {...form.bind('key')} disabled={isEdit} placeholder={t('config.keyPlaceholder')} maxLength={200} className="h-9 text-xs rounded-[4px]" />
         </div>
         <div>
           <label className="mb-1 block text-xs font-medium text-foreground">{t('config.colScope')} *</label>
-          <Select value={scope} disabled={isEdit} onValueChange={(v) => { setScope(v); setOrganizationId(''); setCommunityId(''); }}>
+          <Select value={scope} disabled={isEdit} onValueChange={(v) => form.setFields({ scope: v, organizationId: '', communityId: '' })}>
             <SelectTrigger className="h-9 w-full rounded-[4px] text-xs bg-background"><SelectValue /></SelectTrigger>
             <SelectContent>
               <SelectItem value={String(SCOPE_PLATFORM)}>{t('config.scopePlatformFull')}</SelectItem>
@@ -216,7 +228,7 @@ function ConfigFormDialog({ open, row, onClose, onSaved }: { open: boolean; row?
         {needsOrg && (
           <div>
             <label className="mb-1 block text-xs font-medium text-foreground">{t('config.scopeOrganization')} *</label>
-            <EntitySelect value={organizationId || null} onChange={(v) => setOrganizationId(v ?? '')} fetchPage={fetchOrgPage}
+            <EntitySelect value={organizationId || null} onChange={(v) => form.setField('organizationId', v ?? '')} fetchPage={fetchOrgPage}
               resolveLabel={resolveOrgLabel} disabled={isEdit} placeholder={t('config.selectOrganization')}
               className="[&>button]:h-9 [&>button]:rounded-[4px] [&>button]:text-xs [&>button]:px-3" />
           </div>
@@ -224,21 +236,21 @@ function ConfigFormDialog({ open, row, onClose, onSaved }: { open: boolean; row?
         {needsComm && (
           <div>
             <label className="mb-1 block text-xs font-medium text-foreground">{t('config.scopeCommunity')} *</label>
-            <EntitySelect value={communityId || null} onChange={(v) => setCommunityId(v ?? '')} fetchPage={fetchCommunityPage}
-              resolveLabel={resolveCommunityLabel} disabled={isEdit} placeholder={t('config.selectCommunity')}
+            <EntitySelect value={communityId || null} onChange={(v) => form.setField('communityId', v ?? '')} fetchPage={fetchCommunityPage}
+              resolveLabel={resolveCommunityLabel} disabled={isEdit} placeholder={t('common.selectCommunity')}
               className="[&>button]:h-9 [&>button]:rounded-[4px] [&>button]:text-xs [&>button]:px-3" />
           </div>
         )}
         <div>
           <label className="mb-1 block text-xs font-medium text-foreground">{t('config.valueLabel')} *</label>
-          <Input value={value} onChange={(e) => setValue(e.target.value)} placeholder={t('config.valuePlaceholder')} maxLength={2000} className="h-9 text-xs rounded-[4px]" />
+          <Input {...form.bind('value')} placeholder={t('config.valuePlaceholder')} maxLength={2000} className="h-9 text-xs rounded-[4px]" />
         </div>
         <div className="mt-2 pt-3 border-t border-border/70 flex items-center justify-end gap-2.5">
           <Button type="button" variant="outline" onClick={onClose} disabled={busy} className="h-8.5 px-4 rounded-[4px] text-xs font-medium border-border/80">
             {t('common.cancel')}
           </Button>
           <Button type="submit" disabled={busy || !canSubmit} className="h-8.5 px-4 rounded-[4px] text-xs font-medium">
-            {busy ? t('common.saving') : isEdit ? t('config.saveChanges') : t('config.save')}
+            {busy ? t('common.saving') : isEdit ? t('common.save') : t('common.create')}
           </Button>
         </div>
       </form>

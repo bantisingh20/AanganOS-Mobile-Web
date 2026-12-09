@@ -13,12 +13,23 @@ import { auth } from '@shared/services';
 import { toFormError, type FormErrorView } from '@shared/api/errors';
 import { countryFromValue, validatePhoneNumber } from '@shared/lib/countries';
 import { cn } from '@shared/lib/utils';
+import { useFormState } from '@shared/lib/hooks/useFormState';
 import { passwordRuleState } from './passwordRules';
 import { NO_ERROR } from './useLoginForm';
 
 type Step = 'request' | 'verify' | 'reset' | 'done';
 type Mode = 'mobile' | 'email';
 const RESEND_SECONDS = 24;
+
+/** Values the user types; step, timers, errors and the verified code stay separate state. */
+interface ForgotPasswordForm {
+  identifier: string;
+  otp: string;
+  newPassword: string;
+  confirm: string;
+}
+
+const EMPTY_FORM: ForgotPasswordForm = { identifier: '', otp: '', newPassword: '', confirm: '' };
 
 function formatCountdown(seconds: number): string {
   const m = Math.floor(seconds / 60).toString().padStart(2, '0');
@@ -36,17 +47,16 @@ export function ForgotPassword({ onExit, onDone, showBrandLogo = true }: ForgotP
   const { t } = useTranslation();
 
   const [step, setStep] = useState<Step>('request');
-  const [identifier, setIdentifier] = useState('');
+  const form = useFormState<ForgotPasswordForm>(EMPTY_FORM);
+  const { values } = form;
+  const { identifier, otp, newPassword, confirm } = values;
   const [code, setCode] = useState('');
-  const [otp, setOtp] = useState('');
   const [error, setError] = useState<FormErrorView>(NO_ERROR);
   const [busy, setBusy] = useState(false);
   const [mode, setMode] = useState<Mode>('mobile');
   const [resending, setResending] = useState(false);
   const [resent, setResent] = useState(false);
   const [countdown, setCountdown] = useState(RESEND_SECONDS);
-  const [newPassword, setNewPassword] = useState('');
-  const [confirm, setConfirm] = useState('');
 
   useEffect(() => {
     if (step !== 'verify' || countdown <= 0) return;
@@ -61,7 +71,7 @@ export function ForgotPassword({ onExit, onDone, showBrandLogo = true }: ForgotP
   };
 
   const goVerify = () => {
-    setOtp('');
+    form.setField('otp', '');
     setCode('');
     setResent(false);
     setCountdown(RESEND_SECONDS);
@@ -100,7 +110,7 @@ export function ForgotPassword({ onExit, onDone, showBrandLogo = true }: ForgotP
     setError(NO_ERROR);
     try {
       const res = await auth.verifyOtp({ identifier: identifier.trim(), code: otp });
-      if (res.valid) { setCode(otp); setNewPassword(''); setConfirm(''); setStep('reset'); }
+      if (res.valid) { setCode(otp); form.setFields({ newPassword: '', confirm: '' }); setStep('reset'); }
       else setError({ message: t('forgot.codeInvalid'), fieldErrors: { code: ' ' } });
     } catch (err) {
       setError(toFormError(err));
@@ -174,7 +184,7 @@ export function ForgotPassword({ onExit, onDone, showBrandLogo = true }: ForgotP
                 <button
                   key={m}
                   type="button"
-                  onClick={() => { setMode(m); setIdentifier(''); setError(NO_ERROR); }}
+                  onClick={() => { setMode(m); form.setField('identifier', ''); setError(NO_ERROR); }}
                   className={cn('flex-1 rounded-lg py-2.5 text-sm font-bold', mode === m ? 'bg-card text-primary shadow-sm' : 'text-muted-foreground')}
                 >
                   {m === 'mobile' ? t('forgot.tabMobile') : t('forgot.tabEmail')}
@@ -187,7 +197,7 @@ export function ForgotPassword({ onExit, onDone, showBrandLogo = true }: ForgotP
                 <PhoneField
                   size="lg"
                   value={identifier}
-                  onChange={setIdentifier}
+                  onChange={(v) => form.setField('identifier', v)}
                   {...(error.fieldErrors.identifier ? { error: error.fieldErrors.identifier } : {})}
                   disabled={busy}
                   placeholder={t('forgot.mobilePlaceholder')}
@@ -197,8 +207,7 @@ export function ForgotPassword({ onExit, onDone, showBrandLogo = true }: ForgotP
                 <TextField
                   type="email"
                   icon={Mail}
-                  value={identifier}
-                  onChange={(e) => setIdentifier(e.target.value)}
+                  {...form.bind('identifier')}
                   {...(error.fieldErrors.identifier ? { error: error.fieldErrors.identifier } : {})}
                   disabled={busy}
                   placeholder={t('forgot.emailPlaceholder')}
@@ -228,7 +237,7 @@ export function ForgotPassword({ onExit, onDone, showBrandLogo = true }: ForgotP
             </p>
 
             <div className="w-full">
-              <OtpField value={otp} onChange={(v) => { setOtp(v); if (error.message || error.fieldErrors.code) setError(NO_ERROR); }} error={!!error.fieldErrors.code} disabled={busy} onComplete={verifyOtp} />
+              <OtpField value={otp} onChange={(v) => { form.setField('otp', v); if (error.message || error.fieldErrors.code) setError(NO_ERROR); }} error={!!error.fieldErrors.code} disabled={busy} onComplete={verifyOtp} />
             </div>
 
             <div className="flex flex-wrap items-center justify-center text-sm">
@@ -255,7 +264,7 @@ export function ForgotPassword({ onExit, onDone, showBrandLogo = true }: ForgotP
             <div className="w-full">
               <PasswordField
                 value={newPassword}
-                onChange={(v) => { setNewPassword(v); if (error.fieldErrors.newPassword) setError(NO_ERROR); }}
+                onChange={(v) => { form.setField('newPassword', v); if (error.fieldErrors.newPassword) setError(NO_ERROR); }}
                 {...(error.fieldErrors.newPassword && error.fieldErrors.newPassword.trim() ? { error: error.fieldErrors.newPassword } : {})}
                 disabled={busy}
                 placeholder={t('forgot.newPassword')}
@@ -274,7 +283,7 @@ export function ForgotPassword({ onExit, onDone, showBrandLogo = true }: ForgotP
             <div className="w-full">
               <PasswordField
                 value={confirm}
-                onChange={(v) => { setConfirm(v); if (error.fieldErrors.confirm) setError(NO_ERROR); }}
+                onChange={(v) => { form.setField('confirm', v); if (error.fieldErrors.confirm) setError(NO_ERROR); }}
                 {...(error.fieldErrors.confirm && error.fieldErrors.confirm.trim() ? { error: error.fieldErrors.confirm } : {})}
                 disabled={busy}
                 placeholder={t('forgot.confirmPassword')}

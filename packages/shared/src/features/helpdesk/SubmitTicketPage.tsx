@@ -14,6 +14,7 @@ import type { MasterDataEntry } from '@shared/api/masterData';
 import { toFormError } from '@shared/api/errors';
 import { useAsync } from '@shared/lib/hooks/useAsync';
 import { useScope } from '@shared/lib/hooks/useScope';
+import { useFormState } from '@shared/lib/hooks/useFormState';
 import { useAuth } from '@shared/store/AuthContext';
 import { cn } from '@shared/lib/utils';
 import { Field } from '@shared/components/form/Field';
@@ -36,6 +37,16 @@ const FALLBACK_PRIORITIES: SelectOption[] = [
   { value: 'high', label: 'High' },
   { value: 'urgent', label: 'Urgent' },
 ];
+
+interface TicketForm {
+  ticketTitle: string;
+  category: string;
+  subcategory: string;
+  priority: string;
+  description: string;
+}
+
+const EMPTY_FORM: TicketForm = { ticketTitle: '', category: '', subcategory: '', priority: 'normal', description: '' };
 
 function FieldLabel({ children, required }: { children: React.ReactNode; required?: boolean }) {
   return (
@@ -65,11 +76,9 @@ function SubmitTicket({ title, listPath = '/helpdesk', onSuccess, onBack }: Subm
   const communityId = user?.communityId ?? scope.scopedCommunityId ?? null;
 
   /* ── Form state ── */
-  const [ticketTitle, setTicketTitle] = useState('');
-  const [category, setCategory] = useState('');
-  const [subcategory, setSubcategory] = useState('');
-  const [priority, setPriority] = useState('normal');
-  const [description, setDescription] = useState('');
+  const form = useFormState<TicketForm>(EMPTY_FORM);
+  const { values } = form;
+  const { ticketTitle, category, subcategory, priority, description } = values;
   const [attachedFiles, setAttachedFiles] = useState<{ id: string; name: string }[]>([]);
   const [uploading, setUploading] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -87,6 +96,10 @@ function SubmitTicket({ title, listPath = '/helpdesk', onSuccess, onBack }: Subm
     const list = (priQ.data ?? []).map(p => ({ value: p.code, label: p.label }));
     return list.length > 0 ? list : FALLBACK_PRIORITIES;
   }, [priQ.data]);
+  // Default priority must be one of the configured codes (master data may not have 'normal').
+  const effectivePriority = priOpts.some(o => o.value === priority)
+    ? priority
+    : (priOpts.find(o => /^(normal|medium)$/i.test(o.value)) ?? priOpts[0])?.value ?? '';
 
   /* ── File upload ── */
   const handleUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -130,7 +143,7 @@ function SubmitTicket({ title, listPath = '/helpdesk', onSuccess, onBack }: Subm
         description: description.trim(),
         category,
         ...(subcategory ? { subcategory } : {}),
-        ...(priority ? { priority } : {}),
+        ...(effectivePriority ? { priority: effectivePriority } : {}),
         ...(attachedFiles.length > 0 ? { attachmentFileIds: attachedFiles.map(f => f.id) } : {}),
       });
       toast.success(t('tickets.created', 'Ticket submitted!'));
@@ -147,52 +160,56 @@ function SubmitTicket({ title, listPath = '/helpdesk', onSuccess, onBack }: Subm
 
   return (
     <PageShell title={pageTitle} showBack onBack={onBack} backTo={listPath}>
-      <Card className={cn('mx-auto w-full max-w-3xl',
-        isApp ? 'rounded-none border-none bg-transparent p-1 shadow-none' : 'rounded-2xl border border-border/70 bg-card p-4 shadow-sm sm:p-6')}>
+      <Card className={cn('w-full',
+        isApp ? 'mx-auto max-w-3xl rounded-none border-none bg-transparent p-1 shadow-none' : 'rounded-lg border border-border/70 bg-card p-4 shadow-sm sm:p-5')}>
 
-        <form onSubmit={submit} className="space-y-5">
-          {errorMsg && <FormBanner message={errorMsg} />}
+        <form onSubmit={submit} className={cn('grid grid-cols-1 gap-5', !isApp && 'lg:grid-cols-3')}>
+          {errorMsg && <div className={cn(!isApp && 'lg:col-span-3')}><FormBanner message={errorMsg} /></div>}
 
-          {/* Title */}
-          <div>
-            <TextField value={ticketTitle} onChange={e => setTicketTitle(e.target.value)} maxLength={120} label={t('raiseTicket.title')} required
-              placeholder={t('raiseTicket.titlePlaceholder', 'Brief summary of the issue (e.g. Water leakage in bathroom)')} className="h-10 rounded-xl text-sm bg-card" />
-          </div>
-
-          {/* Category + Priority */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          {/* Details */}
+          <div className={cn('space-y-5', !isApp && 'lg:col-span-2')}>
+            {/* Title */}
             <div>
-                <SelectField value={category || null} options={catOpts} size="sm" label={t('raiseTicket.category')} required
-                  placeholder={t('raiseTicket.selectCategory', 'Select category')} onChange={v => { setCategory(v); setSubcategory(''); }} />
+              <TextField {...form.bind('ticketTitle')} maxLength={120} label={t('raiseTicket.title')} required
+                placeholder={t('raiseTicket.titlePlaceholder', 'Brief summary of the issue (e.g. Water leakage in bathroom)')}
+                className={cn('h-10 text-sm bg-card', isApp ? 'rounded-xl' : 'rounded-[4px]')} />
             </div>
-            <div>          
-              <SelectField value={priority} options={priOpts} size="sm" label={t('raiseTicket.priority')} required
-                placeholder={t('raiseTicket.selectPriority', 'Select priority')} onChange={setPriority} />
-            </div>
-          </div>
 
-          {/* Subcategory */}
-          {subcatOpts.length > 0 && (
+            {/* Category + Priority + Subcategory */}
+            <div className={cn('grid grid-cols-1 gap-4 sm:grid-cols-2', !isApp && subcatOpts.length > 0 && 'xl:grid-cols-3')}>
+              <div>
+                <SelectField value={category || null} options={catOpts} size="sm" label={t('common.category')} required
+                  placeholder={t('common.selectCategory', 'Select category')} onChange={v => form.setFields({ category: v, subcategory: '' })} />
+              </div>
+              <div>
+                <SelectField value={effectivePriority || null} options={priOpts} size="sm" label={t('common.priority')} required
+                  placeholder={t('raiseTicket.selectPriority', 'Select priority')} onChange={v => form.setField('priority', v)} />
+              </div>
+              {subcatOpts.length > 0 && (
+                <div className={cn(isApp ? 'sm:col-span-2' : 'sm:col-span-2 xl:col-span-1')}>
+                  <SelectField value={subcategory || null} options={subcatOpts} size="sm" label={t('raiseTicket.subcategory')} required
+                    placeholder={t('raiseTicket.selectSubcategory', 'Select subcategory (optional)')} onChange={v => form.setField('subcategory', v)} />
+                </div>
+              )}
+            </div>
+
+            {/* Description */}
             <div>
-              <SelectField value={subcategory || null} options={subcatOpts} size="sm" label={t('raiseTicket.subcategory')} required
-                  placeholder={t('raiseTicket.selectSubcategory', 'Select subcategory (optional)')} onChange={setSubcategory} />
+              <Field label={t('common.description')} required>
+                <textarea {...form.bind('description')} placeholder={t('raiseTicket.descriptionPlaceholder')} rows={isApp ? 4 : 6}
+                  className={cn('w-full resize-none border border-input bg-card px-3 py-2.5 outline-none focus-visible:ring-1 focus-visible:ring-ring',
+                    isApp ? 'rounded-xl text-base' : 'rounded-[4px] text-sm')} />
+              </Field>
             </div>
-          )}
-
-          {/* Description */}
-          <div>
-            <Field label={t('raiseTicket.description')} required>
-              <textarea value={description} onChange={(e) => setDescription(e.target.value)} placeholder={t('raiseTicket.descriptionPlaceholder')} rows={4} className="w-full resize-none rounded-xl border border-input bg-card px-3 py-2.5 text-base outline-none focus-visible:ring-1 focus-visible:ring-ring" />
-            </Field>
-             
           </div>
 
           {/* Attachments */}
           <div>
             <FieldLabel>{t('raiseTicket.attachPhotos')}</FieldLabel>
-            <label className={cn('flex flex-col items-center gap-2 rounded-2xl border-2 border-dashed border-border bg-muted/20 p-5 text-center cursor-pointer transition-all hover:bg-muted/40',
+            <label className={cn('flex flex-col items-center justify-center gap-2 border-2 border-dashed border-border bg-muted/20 p-5 text-center cursor-pointer transition-all hover:bg-muted/40',
+              isApp ? 'rounded-2xl' : 'rounded-md lg:min-h-[180px]',
               uploading && 'pointer-events-none opacity-60')}>
-              <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-primary/10 text-primary">
+              <div className={cn('flex h-10 w-10 items-center justify-center bg-primary/10 text-primary', isApp ? 'rounded-xl' : 'rounded-md')}>
                 {uploading ? <Loader2 className="h-5 w-5 animate-spin" /> : <UploadCloud className="h-5 w-5" />}
               </div>
               <div>
@@ -204,7 +221,7 @@ function SubmitTicket({ title, listPath = '/helpdesk', onSuccess, onBack }: Subm
             {attachedFiles.length > 0 && (
               <div className="flex flex-wrap gap-2 pt-2">
                 {attachedFiles.map(f => (
-                  <div key={f.id} className="flex items-center gap-2 rounded-xl border border-border bg-card px-3 py-1.5 text-xs font-medium shadow-xs">
+                  <div key={f.id} className={cn('flex items-center gap-2 border border-border bg-card px-3 py-1.5 text-xs font-medium shadow-xs', isApp ? 'rounded-xl' : 'rounded-[4px]')}>
                     <FileText className="h-3.5 w-3.5 text-primary shrink-0" />
                     <span className="max-w-[140px] truncate">{f.name}</span>
                     <button type="button" onClick={() => setAttachedFiles(p => p.filter(x => x.id !== f.id))}
@@ -218,15 +235,15 @@ function SubmitTicket({ title, listPath = '/helpdesk', onSuccess, onBack }: Subm
           </div>
 
           {/* Footer actions */}
-          <div className="flex items-center justify-end gap-3 border-t border-border/70 pt-4">
+          <div className={cn('flex items-center justify-end gap-3 border-t border-border/70 pt-4', !isApp && 'lg:col-span-3')}>
             <Button type="button" variant="outline" onClick={handleBack} disabled={busy}
-              className="h-9 rounded-lg px-4 text-xs font-semibold">
+              className={cn('h-9 px-4 text-xs font-semibold', isApp ? 'rounded-lg' : 'rounded-[4px]')}>
               {t('common.cancel')}
             </Button>
             <Button type="submit"
               disabled={busy || !ticketTitle.trim() || !category || !description.trim() || uploading}
-              className={cn('h-9 gap-2 rounded-lg px-5 text-xs font-bold text-white shadow-xs active:scale-95',
-                isApp ? 'bg-primary' : 'bg-emerald-600 hover:bg-emerald-700')}>
+              className={cn('h-9 gap-2 px-5 text-xs font-bold text-white shadow-xs active:scale-95',
+                isApp ? 'rounded-lg bg-primary' : 'rounded-[4px] bg-emerald-600 hover:bg-emerald-700')}>
               {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Plus className="h-4 w-4 stroke-[2.5]" />}
               {busy ? 'Submitting…' : t('tickets.createBtn', 'Submit Ticket')}
             </Button>

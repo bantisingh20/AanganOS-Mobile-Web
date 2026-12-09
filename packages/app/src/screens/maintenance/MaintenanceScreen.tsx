@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { maintenanceBilling } from '@shared/services';
 import type { MaintenanceBill } from '@shared/api/maintenanceBilling';
 import { useAsync, useAsyncAction } from '@shared/lib/hooks/useAsync';
+import { useFormState } from '@shared/lib/hooks/useFormState';
 import { cn } from '@shared/lib/utils';
 import { formatMoney } from '@shared/lib/format';
 import { statusTone } from '@shared/lib/statusTone';
@@ -79,7 +80,7 @@ export function MaintenanceScreen() {
                 </div>
                 <div className="flex items-center justify-between border-t border-border pt-3">
                   <div>
-                    <div className="text-xs text-muted-foreground">{t('maintenance.amount')}</div>
+                    <div className="text-xs text-muted-foreground">{t('common.amount')}</div>
                     <div className="text-base font-extrabold">{formatMoney(b.amount)}</div>
                   </div>
                   <div className="text-right">
@@ -112,11 +113,18 @@ export function MaintenanceScreen() {
   );
 }
 
+interface PayForm {
+  amount: string;
+  method: string;
+  reference: string;
+}
+
+const EMPTY_PAY_FORM: PayForm = { amount: '', method: 'upi', reference: '' };
+
 function PaySheet({ bill, onClose, onPaid }: { bill: MaintenanceBill | null; onClose: () => void; onPaid: () => void }) {
   const { t } = useTranslation();
-  const [amount, setAmount] = useState('');
-  const [method, setMethod] = useState('upi');
-  const [reference, setReference] = useState('');
+  const form = useFormState<PayForm>(EMPTY_PAY_FORM);
+  const { amount, method, reference } = form.values;
 
   const open = bill !== null;
 
@@ -132,7 +140,7 @@ function PaySheet({ bill, onClose, onPaid }: { bill: MaintenanceBill | null; onC
       method,
       ...(reference.trim() ? { reference: reference.trim() } : {}),
     });
-    setAmount(''); setReference(''); setMethod('upi');
+    form.reset();
     onPaid();
   });
 
@@ -154,16 +162,15 @@ function PaySheet({ bill, onClose, onPaid }: { bill: MaintenanceBill | null; onC
           <span className="font-extrabold">{formatMoney(bill!.amountDue)}</span>
         </div>
         <TextField
-          label={t('maintenance.amount')}
+          label={t('common.amount')}
           requiredMark
           type="number"
           inputMode="decimal"
-          value={amount}
-          onChange={(e) => setAmount(e.target.value)}
+          {...form.bind('amount')}
           placeholder={String(bill!.amountDue)}
         />
-        <SelectField label={t('maintenance.method')} required value={method} options={methodOptions} onChange={setMethod} />
-        <TextField label={t('maintenance.reference')} value={reference} onChange={(e) => setReference(e.target.value)} placeholder={t('maintenance.referencePlaceholder')} />
+        <SelectField label={t('maintenance.method')} required value={method} options={methodOptions} onChange={(v) => form.setField('method', v)} />
+        <TextField label={t('maintenance.reference')} {...form.bind('reference')} placeholder={t('maintenance.referencePlaceholder')} />
         {submit.error ? <FormBanner message={submit.error.message} /> : null}
         <p className="text-xs text-muted-foreground">{t('maintenance.submitHint')}</p>
       </div>

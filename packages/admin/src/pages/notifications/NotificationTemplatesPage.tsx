@@ -15,13 +15,32 @@ import { useIsCompact } from '@shared/lib/hooks/useMediaQuery';
 import { cn } from '@shared/lib/utils';
 import { withToast } from '@shared/lib/withToast';
 import { useListState } from '@shared/lib/hooks/useListState';
+import { useFormState } from '@shared/lib/hooks/useFormState';
 
 const CHANNEL_FLAGS = [
   { bit: 1, labelKey: 'templates.channelPush' },
   { bit: 2, labelKey: 'templates.channelSms' },
-  { bit: 4, labelKey: 'templates.channelEmail' },
+  { bit: 4, labelKey: 'common.email' },
   { bit: 8, labelKey: 'templates.channelWhatsApp' },
 ] as const;
+
+interface TemplateForm {
+  key: string;
+  channels: number;
+  isActive: boolean;
+  titleTemplate: string;
+  bodyTemplate: string;
+  emailSubjectTemplate: string;
+  emailHtmlTemplate: string;
+  smsTemplate: string;
+  whatsappTemplateName: string;
+  whatsappVarsJson: string;
+}
+
+const EMPTY_FORM: TemplateForm = {
+  key: '', channels: 0, isActive: true, titleTemplate: '', bodyTemplate: '', emailSubjectTemplate: '',
+  emailHtmlTemplate: '', smsTemplate: '', whatsappTemplateName: '', whatsappVarsJson: '',
+};
 
 function channelLabels(channels: number, t: (k: string) => string): string[] {
   return CHANNEL_FLAGS.filter((c) => (channels & c.bit) === c.bit).map((c) => t(c.labelKey));
@@ -42,7 +61,7 @@ export function NotificationTemplatesPage() {
   const items = useMemo(() => query.data ?? [], [query.data]);
 
   const editButton = (tpl: NotificationTemplate, extra?: string) => (
-    <button type="button" onClick={() => setEditing(tpl)} title={t('templates.edit')}
+    <button type="button" onClick={() => setEditing(tpl)} title={t('common.edit')}
       className={cn('flex shrink-0 items-center justify-center border border-border/80 text-muted-foreground hover:text-primary transition-colors',
         compact ? 'h-9 w-9 rounded-lg' : 'h-6 w-6 rounded-[3px]', extra)}>
       <Pencil className={compact ? 'h-4 w-4' : 'h-3 w-3'} />
@@ -86,7 +105,7 @@ export function NotificationTemplatesPage() {
                 <p className="line-clamp-1 text-xs text-muted-foreground">{tpl.titleTemplate}</p>
               </div>
               <Badge tone={tpl.isActive ? 'success' : 'muted'} className="text-xs px-1.5 py-0 rounded shrink-0">
-                {tpl.isActive ? t('templates.active') : t('templates.inactive')}
+                {tpl.isActive ? t('common.active') : t('common.inactive')}
               </Badge>
             </div>
             <div className="flex items-center justify-between gap-2">
@@ -105,7 +124,7 @@ export function NotificationTemplatesPage() {
                 <TH className="w-52 py-1.5 px-2 text-[10.5px] font-semibold">{t('templates.colKey')}</TH>
                 <TH className="py-1.5 px-2 text-[10.5px] font-semibold">{t('templates.colTitle')}</TH>
                 <TH className="w-48 py-1.5 px-2 text-[10.5px] font-semibold">{t('templates.colChannels')}</TH>
-                <TH className="w-24 py-1.5 px-2 text-[10.5px] font-semibold">{t('templates.colStatus')}</TH>
+                <TH className="w-24 py-1.5 px-2 text-[10.5px] font-semibold">{t('common.status')}</TH>
                 <TH className="w-16 py-1.5 px-2 text-right text-[10.5px] font-semibold">{t('common.actions')}</TH>
               </TR>
             </THead>
@@ -122,7 +141,7 @@ export function NotificationTemplatesPage() {
                   </TD>
                   <TD className="py-1 px-2">
                     <Badge tone={tpl.isActive ? 'success' : 'muted'} className="text-[10px] px-1.5 py-0 rounded">
-                      {tpl.isActive ? t('templates.active') : t('templates.inactive')}
+                      {tpl.isActive ? t('common.active') : t('common.inactive')}
                     </Badge>
                   </TD>
                   <TD className="py-1 px-2 text-right">{editButton(tpl, 'ml-auto')}</TD>
@@ -142,16 +161,12 @@ export function NotificationTemplatesPage() {
 function TemplateFormDialog({ open, template, onClose, onSaved }: { open: boolean; template?: NotificationTemplate | null; onClose: () => void; onSaved: () => void }) {
   const { t } = useTranslation();
   const isEdit = !!template;
-  const [key, setKey] = useState('');
-  const [channels, setChannels] = useState(0);
-  const [isActive, setIsActive] = useState(true);
-  const [titleTemplate, setTitleTemplate] = useState('');
-  const [bodyTemplate, setBodyTemplate] = useState('');
-  const [emailSubjectTemplate, setEmailSubjectTemplate] = useState('');
-  const [emailHtmlTemplate, setEmailHtmlTemplate] = useState('');
-  const [smsTemplate, setSmsTemplate] = useState('');
-  const [whatsappTemplateName, setWhatsappTemplateName] = useState('');
-  const [whatsappVarsJson, setWhatsappVarsJson] = useState('');
+  const form = useFormState<TemplateForm>(EMPTY_FORM);
+  const { values } = form;
+  const {
+    key, channels, isActive, titleTemplate, bodyTemplate, emailSubjectTemplate, emailHtmlTemplate,
+    smsTemplate, whatsappTemplateName, whatsappVarsJson,
+  } = values;
   const [busy, setBusy] = useState(false);
   const [previewBusy, setPreviewBusy] = useState(false);
   const [preview, setPreview] = useState<NotificationTemplatePreview | null>(null);
@@ -159,20 +174,23 @@ function TemplateFormDialog({ open, template, onClose, onSaved }: { open: boolea
 
   useEffect(() => {
     if (!open) return;
-    setKey(template?.key ?? '');
-    setChannels(template?.channels ?? 0);
-    setIsActive(template?.isActive ?? true);
-    setTitleTemplate(template?.titleTemplate ?? '');
-    setBodyTemplate(template?.bodyTemplate ?? '');
-    setEmailSubjectTemplate(template?.emailSubjectTemplate ?? '');
-    setEmailHtmlTemplate(template?.emailHtmlTemplate ?? '');
-    setSmsTemplate(template?.smsTemplate ?? '');
-    setWhatsappTemplateName(template?.whatsappTemplateName ?? '');
-    setWhatsappVarsJson(template?.whatsappVarsJson ?? '');
+    form.reset({
+      key: template?.key ?? '',
+      channels: template?.channels ?? 0,
+      isActive: template?.isActive ?? true,
+      titleTemplate: template?.titleTemplate ?? '',
+      bodyTemplate: template?.bodyTemplate ?? '',
+      emailSubjectTemplate: template?.emailSubjectTemplate ?? '',
+      emailHtmlTemplate: template?.emailHtmlTemplate ?? '',
+      smsTemplate: template?.smsTemplate ?? '',
+      whatsappTemplateName: template?.whatsappTemplateName ?? '',
+      whatsappVarsJson: template?.whatsappVarsJson ?? '',
+    });
     setPreview(null);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, template]);
 
-  const toggleChannel = (bit: number) => setChannels((c) => (c & bit ? c & ~bit : c | bit));
+  const toggleChannel = (bit: number) => form.setField('channels', channels & bit ? channels & ~bit : channels | bit);
   const canSubmit = !!key.trim() && !!titleTemplate.trim() && !!bodyTemplate.trim();
 
   const buildBody = () => ({
@@ -208,7 +226,7 @@ function TemplateFormDialog({ open, template, onClose, onSaved }: { open: boolea
       extra={
         <div className="flex shrink-0 items-center gap-2">
           <Button variant="outline" onClick={runPreview} disabled={previewBusy || !canSubmit} className="h-7.5 px-3 rounded-[4px] text-xs border-border/80">{t('templates.preview')}</Button>
-          <Button onClick={submit} disabled={busy || !canSubmit} className="h-7.5 px-3 rounded-[4px] text-xs">{isEdit ? t('templates.saveChanges') : t('templates.save')}</Button>
+          <Button onClick={submit} disabled={busy || !canSubmit} className="h-7.5 px-3 rounded-[4px] text-xs">{isEdit ? t('common.saveChanges') : t('templates.save')}</Button>
         </div>
       }
     >
@@ -216,7 +234,7 @@ function TemplateFormDialog({ open, template, onClose, onSaved }: { open: boolea
         <div className="space-y-2.5">
           <div>
             <label className="mb-1 block text-xs font-medium text-foreground">{t('templates.keyLabel')} *</label>
-            <Input autoFocus value={key} disabled={isEdit} onChange={(e) => setKey(e.target.value)} placeholder={t('templates.keyPlaceholder')} maxLength={200} className="h-8.5 rounded-[4px] text-xs" />
+            <Input autoFocus {...form.bind('key')} disabled={isEdit} placeholder={t('templates.keyPlaceholder')} maxLength={200} className="h-8.5 rounded-[4px] text-xs" />
           </div>
           <div>
             <label className="mb-1 block text-xs font-medium text-foreground">{t('templates.channelsLabel')}</label>
@@ -230,40 +248,40 @@ function TemplateFormDialog({ open, template, onClose, onSaved }: { open: boolea
             </div>
           </div>
           <div>
-            <label className="mb-1 block text-xs font-medium text-foreground">{t('templates.activeLabel')}</label>
+            <label className="mb-1 block text-xs font-medium text-foreground">{t('common.status')}</label>
             <div className="flex gap-1 rounded-[4px] bg-muted/60 p-0.5 border border-border/70 w-44">
-              <button type="button" onClick={() => setIsActive(true)} className={cn('flex-1 rounded-[3px] px-2 py-0.5 text-xs font-medium transition-colors', isActive ? 'bg-primary text-primary-foreground shadow-xs' : 'text-muted-foreground')}>{t('templates.active')}</button>
-              <button type="button" onClick={() => setIsActive(false)} className={cn('flex-1 rounded-[3px] px-2 py-0.5 text-xs font-medium transition-colors', !isActive ? 'bg-destructive text-destructive-foreground shadow-xs' : 'text-muted-foreground')}>{t('templates.inactive')}</button>
+              <button type="button" onClick={() => form.setField('isActive', true)} className={cn('flex-1 rounded-[3px] px-2 py-0.5 text-xs font-medium transition-colors', isActive ? 'bg-primary text-primary-foreground shadow-xs' : 'text-muted-foreground')}>{t('common.active')}</button>
+              <button type="button" onClick={() => form.setField('isActive', false)} className={cn('flex-1 rounded-[3px] px-2 py-0.5 text-xs font-medium transition-colors', !isActive ? 'bg-destructive text-destructive-foreground shadow-xs' : 'text-muted-foreground')}>{t('common.inactive')}</button>
             </div>
           </div>
           <div>
             <label className="mb-1 block text-xs font-medium text-foreground">{t('templates.titleLabel')} *</label>
-            <Input value={titleTemplate} onChange={(e) => setTitleTemplate(e.target.value)} placeholder={t('templates.titlePlaceholder')} maxLength={500} className="h-8.5 rounded-[4px] text-xs" />
+            <Input {...form.bind('titleTemplate')} placeholder={t('templates.titlePlaceholder')} maxLength={500} className="h-8.5 rounded-[4px] text-xs" />
           </div>
           <div>
             <label className="mb-1 block text-xs font-medium text-foreground">{t('templates.bodyLabel')} *</label>
-            <textarea value={bodyTemplate} onChange={(e) => setBodyTemplate(e.target.value)} placeholder={t('templates.bodyPlaceholder')} maxLength={4000} rows={2} className="w-full resize-none rounded-[4px] border border-input bg-background p-2 text-xs leading-relaxed focus:border-primary focus:outline-none" />
+            <textarea {...form.bind('bodyTemplate')} placeholder={t('templates.bodyPlaceholder')} maxLength={4000} rows={2} className="w-full resize-none rounded-[4px] border border-input bg-background p-2 text-xs leading-relaxed focus:border-primary focus:outline-none" />
           </div>
           <div>
             <label className="mb-1 block text-xs font-medium text-foreground">{t('templates.emailSubjectLabel')}</label>
-            <Input value={emailSubjectTemplate} onChange={(e) => setEmailSubjectTemplate(e.target.value)} placeholder={t('templates.emailSubjectPlaceholder')} maxLength={500} className="h-8.5 rounded-[4px] text-xs" />
+            <Input {...form.bind('emailSubjectTemplate')} placeholder={t('templates.emailSubjectPlaceholder')} maxLength={500} className="h-8.5 rounded-[4px] text-xs" />
           </div>
           <div>
             <label className="mb-1 block text-xs font-medium text-foreground">{t('templates.emailHtmlLabel')}</label>
-            <textarea value={emailHtmlTemplate} onChange={(e) => setEmailHtmlTemplate(e.target.value)} placeholder={t('templates.emailHtmlPlaceholder')} rows={3} className="w-full resize-none rounded-[4px] border border-input bg-background p-2 font-mono text-[11px] leading-relaxed focus:border-primary focus:outline-none" />
+            <textarea {...form.bind('emailHtmlTemplate')} placeholder={t('templates.emailHtmlPlaceholder')} rows={3} className="w-full resize-none rounded-[4px] border border-input bg-background p-2 font-mono text-[11px] leading-relaxed focus:border-primary focus:outline-none" />
           </div>
           <div>
             <label className="mb-1 block text-xs font-medium text-foreground">{t('templates.smsLabel')}</label>
-            <textarea value={smsTemplate} onChange={(e) => setSmsTemplate(e.target.value)} placeholder={t('templates.smsPlaceholder')} rows={1.5} className="w-full resize-none rounded-[4px] border border-input bg-background p-2 text-xs leading-relaxed focus:border-primary focus:outline-none" />
+            <textarea {...form.bind('smsTemplate')} placeholder={t('templates.smsPlaceholder')} rows={1.5} className="w-full resize-none rounded-[4px] border border-input bg-background p-2 text-xs leading-relaxed focus:border-primary focus:outline-none" />
           </div>
           <div className="grid grid-cols-2 gap-2">
             <div>
               <label className="mb-1 block text-xs font-medium text-foreground">{t('templates.whatsappNameLabel')}</label>
-              <Input value={whatsappTemplateName} onChange={(e) => setWhatsappTemplateName(e.target.value)} placeholder={t('templates.whatsappNamePlaceholder')} maxLength={200} className="h-8.5 rounded-[4px] text-xs" />
+              <Input {...form.bind('whatsappTemplateName')} placeholder={t('templates.whatsappNamePlaceholder')} maxLength={200} className="h-8.5 rounded-[4px] text-xs" />
             </div>
             <div>
               <label className="mb-1 block text-xs font-medium text-foreground">{t('templates.whatsappVarsLabel')}</label>
-              <Input value={whatsappVarsJson} onChange={(e) => setWhatsappVarsJson(e.target.value)} placeholder={t('templates.whatsappVarsPlaceholder')} className="h-8.5 rounded-[4px] text-xs" />
+              <Input {...form.bind('whatsappVarsJson')} placeholder={t('templates.whatsappVarsPlaceholder')} className="h-8.5 rounded-[4px] text-xs" />
             </div>
           </div>
           {preview && preview.placeholders.length > 0 && (
@@ -297,7 +315,7 @@ function TemplateFormDialog({ open, template, onClose, onSaved }: { open: boolea
                 </PreviewBlock>
               )}
               {preview.emailHtml != null && (
-                <PreviewBlock title={t('templates.channelEmail')}>
+                <PreviewBlock title={t('common.email')}>
                   {preview.emailSubject && <div className="mb-1 text-xs font-medium text-foreground">{preview.emailSubject}</div>}
                   <div className="overflow-hidden rounded-md border border-border/80 bg-white" style={{ width: device === 'mobile' ? 300 : '100%' }}>
                     <iframe title="email-preview" srcDoc={preview.emailHtml} className="w-full" style={{ height: 320, border: 'none' }} />

@@ -66,7 +66,6 @@ function MaintenanceBilling({ permKey, onBack }: MaintenanceBillingViewProps) {
 
   // Active Tab & Filters (Order: Dashboard -> Expenses -> Bills -> Charges)
   const [tab, setTab] = useState<Tab>('dashboard');
-  const [filterOrgId, setFilterOrgId] = useState<string | null>(scope.organizationId ?? null);
   const [filterCommunityId, setFilterCommunityId] = useState<string | null>(scope.scopedCommunityId ?? null);
 
   // Dialog state triggers
@@ -94,7 +93,6 @@ function MaintenanceBilling({ permKey, onBack }: MaintenanceBillingViewProps) {
   const [refreshSeed, setRefreshSeed] = useState(0);
 
   const effectiveCommunityId = filterCommunityId || (scope.scopedCommunityId ?? undefined);
-  const effectiveOrgId = filterOrgId || (scope.organizationId ?? undefined);
   const showCommunityCol = !effectiveCommunityId || scope.canViewCommunity;
 
   const tabs: { key: Tab; label: string }[] = [
@@ -131,7 +129,6 @@ function MaintenanceBilling({ permKey, onBack }: MaintenanceBillingViewProps) {
       confirmBusy={confirmBusy}
       canApprovePayment={canApprovePayment}
       effectiveCommunityId={effectiveCommunityId}
-      effectiveOrgId={effectiveOrgId}
       onCloseGenerating={() => setGenerating(false)}
       onCloseCharging={() => setCharging(false)}
       onCloseBulkCharging={() => setBulkCharging(false)}
@@ -149,16 +146,9 @@ function MaintenanceBilling({ permKey, onBack }: MaintenanceBillingViewProps) {
       {tab === 'bills' && (
         <BillsTab
           effectiveCommunityId={effectiveCommunityId}
-          effectiveOrgId={effectiveOrgId}
           showCommunityCol={showCommunityCol}
-          showOrgFilter={scope.showOrgFilter}
           showCommunityFilter={scope.showCommunityFilter}
-          filterOrgId={filterOrgId}
           filterCommunityId={filterCommunityId}
-          onOrgChange={(o) => {
-            setFilterOrgId(o);
-            setFilterCommunityId(null);
-          }}
           onCommunityChange={setFilterCommunityId}
           canRecordPayment={canRecordPayment}
           canEditBill={canEditBill}
@@ -176,16 +166,9 @@ function MaintenanceBilling({ permKey, onBack }: MaintenanceBillingViewProps) {
           key={tab} // fresh list per tab, so one tab's rows never show under the other
           mode={tab === 'myBills' ? 'mine' : 'pending'}
           effectiveCommunityId={effectiveCommunityId}
-          effectiveOrgId={effectiveOrgId}
           showCommunityCol={tab === 'pendingDues' && showCommunityCol}
-          showOrgFilter={scope.showOrgFilter}
           showCommunityFilter={scope.showCommunityFilter}
-          filterOrgId={filterOrgId}
           filterCommunityId={filterCommunityId}
-          onOrgChange={(o) => {
-            setFilterOrgId(o);
-            setFilterCommunityId(null);
-          }}
           onCommunityChange={setFilterCommunityId}
           canRecordPayment={tab === 'myBills' || canRecordPayment}
           canEditBill={tab === 'pendingDues' && canEditBill}
@@ -199,41 +182,30 @@ function MaintenanceBilling({ permKey, onBack }: MaintenanceBillingViewProps) {
       {tab === 'charges' && (
         <ChargesTab
           communityId={effectiveCommunityId}
-          organizationId={effectiveOrgId}
           canAdd={canAddCharge}
           canEdit={canEditCharge}
           canDelete={canDeleteCharge}
           onOpenSet={() => setCharging(true)}
           onOpenBulk={() => setBulkCharging(true)}
           onCommunityChange={setFilterCommunityId}
-          onOrgChange={(o) => {
-            setFilterOrgId(o);
-            setFilterCommunityId(null);
-          }}
         />
       )}
 
       {tab === 'expenses' && (
         <ExpensesTab
           communityId={effectiveCommunityId}
-          organizationId={effectiveOrgId}
           adding={addingExpense}
           canAdd={canAddExpense}
           canEdit={canEditExpense}
           canDelete={canDeleteExpense}
           onCloseAdd={() => setAddingExpense(false)}
           onCommunityChange={setFilterCommunityId}
-          onOrgChange={(o) => {
-            setFilterOrgId(o);
-            setFilterCommunityId(null);
-          }}
         />
       )}
 
       {tab === 'dashboard' && (
         <CollectionDashboard
           communityId={effectiveCommunityId}
-          organizationId={effectiveOrgId}
           showOrg={!effectiveCommunityId}
         />
       )}

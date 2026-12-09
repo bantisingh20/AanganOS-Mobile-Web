@@ -7,6 +7,14 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { organizations } from '@shared/services';
 import type { Organization } from '@shared/api/organizations';
 import { tryToast } from '@shared/lib/withToast';
+import { useFormState } from '@shared/lib/hooks/useFormState';
+
+interface OrgForm {
+  name: string;
+  propertyType: string;
+}
+
+const EMPTY_FORM: OrgForm = { name: '', propertyType: 'apartment_society' };
 
 export function OrgFormDialog({
   open,
@@ -23,15 +31,19 @@ export function OrgFormDialog({
 }) {
   const { t } = useTranslation();
   const isEdit = !!org;
-  const [name, setName] = useState('');
-  const [propertyType, setPropertyType] = useState('apartment_society');
+  const form = useFormState<OrgForm>(EMPTY_FORM);
+  const { values } = form;
+  const { name, propertyType } = values;
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
     if (open) {
-      setName(org?.name ?? '');
-      setPropertyType(org?.propertyType ?? 'apartment_society');
+      form.reset({
+        name: org?.name ?? '',
+        propertyType: org?.propertyType ?? EMPTY_FORM.propertyType,
+      });
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, org]);
 
   const submit = async () => {
@@ -56,8 +68,7 @@ export function OrgFormDialog({
           <label className="mb-1 block text-xs font-medium text-foreground">{t('orgs.orgName')} *</label>
           <Input
             autoFocus
-            value={name}
-            onChange={(e) => setName(e.target.value)}
+            {...form.bind('name')}
             placeholder={t('orgs.orgNamePlaceholder')}
             maxLength={256}
             onKeyDown={(e) => {
@@ -69,7 +80,7 @@ export function OrgFormDialog({
 
         <div>
           <label className="mb-1 block text-xs font-medium text-foreground">{t('orgs.propertyType')} *</label>
-          <Select value={propertyType} onValueChange={setPropertyType}>
+          <Select value={propertyType} onValueChange={(v) => form.setField('propertyType', v)}>
             <SelectTrigger className="h-9 w-full rounded-[4px] text-xs bg-background">
               <SelectValue />
             </SelectTrigger>
@@ -91,7 +102,7 @@ export function OrgFormDialog({
           onClick={onClose}
           className="h-8.5 px-4 rounded-[4px] text-xs font-medium border-border/80"
         >
-          {t('orgs.cancel')}
+          {t('common.cancel')}
         </Button>
         <Button
           type="button"
@@ -99,7 +110,7 @@ export function OrgFormDialog({
           disabled={busy || !name.trim()}
           className="h-8.5 px-4 rounded-[4px] text-xs font-medium"
         >
-          {isEdit ? t('orgs.saveChanges') : t('orgs.createOrg')}
+          {isEdit ? t('common.saveChanges') : t('orgs.createOrg')}
         </Button>
       </div>
     </Dialog>

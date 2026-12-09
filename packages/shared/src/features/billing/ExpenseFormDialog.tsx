@@ -11,11 +11,36 @@ import { SOCIETY_LEVEL_COMMUNITY_ID, type MaintenanceExpense, type MaintenanceEx
 import { cn } from '@shared/lib/utils';
 import { tryToast } from '@shared/lib/withToast';
 import { useScope } from '@shared/lib/hooks/useScope';
-import { makeCommunityFetch, resolveCommunityLabel } from '@shared/lib/entityFetchers';
+import { useFormState } from '@shared/lib/hooks/useFormState';
+import { fetchCommunityPage, resolveCommunityLabel } from '@shared/lib/entityFetchers';
 import type { Option } from './billingConstants';
 
 const EXPENSE_ATTACHMENT_TYPE = 'MaintenanceExpense';
 const MAX_ATTACHMENTS = 10;
+
+interface ExpenseForm {
+  targetCommunityId: string;
+  level: 'wing' | 'society';
+  direction: string;
+  category: string;
+  title: string;
+  amount: string;
+  spentOn: string;
+  vendor: string;
+  notes: string;
+}
+
+const EMPTY_FORM: ExpenseForm = {
+  targetCommunityId: '',
+  level: 'wing',
+  direction: 'debit',
+  category: '',
+  title: '',
+  amount: '',
+  spentOn: '',
+  vendor: '',
+  notes: '',
+};
 
 /** Opens an attachment in a new tab (downloaded with the auth token). */
 async function openAttachment(id: string) {
@@ -50,7 +75,6 @@ export function ExpenseAttachmentLinks({ attachments, className }: { attachments
 export function ExpenseFormDialog({
   open,
   communityId,
-  organizationId,
   expense,
   categoryOptions,
   onClose,
@@ -58,7 +82,6 @@ export function ExpenseFormDialog({
 }: {
   open: boolean;
   communityId?: string;
-  organizationId?: string;
   expense: MaintenanceExpense | null;
   categoryOptions: Option[];
   onClose: () => void;
@@ -71,15 +94,10 @@ export function ExpenseFormDialog({
   const canChooseLevel = scope.isPowerUser || scope.isOrgAdmin;
   const initialCommunity = (e: MaintenanceExpense | null) =>
     e ? (e.communityId === SOCIETY_LEVEL_COMMUNITY_ID ? '' : e.communityId) : (communityId ?? scope.scopedCommunityId ?? '');
-  const [targetCommunityId, setTargetCommunityId] = useState(initialCommunity(expense));
-  const [level, setLevel] = useState<'wing' | 'society'>('wing');
-  const [direction, setDirection] = useState('debit');
-  const [category, setCategory] = useState('');
-  const [title, setTitle] = useState('');
-  const [amount, setAmount] = useState('');
-  const [spentOn, setSpentOn] = useState('');
-  const [vendor, setVendor] = useState('');
-  const [notes, setNotes] = useState('');
+  const form = useFormState<ExpenseForm>({ ...EMPTY_FORM, targetCommunityId: initialCommunity(expense) });
+  const { values } = form;
+  const { targetCommunityId, level, direction, category, title, amount, spentOn, vendor, notes } = values;
+  // Attachments stay separate state: uploads append to them with functional updates while other uploads are in flight.
   const [attachments, setAttachments] = useState<MaintenanceExpenseAttachment[]>([]);
   const [uploading, setUploading] = useState(false);
   const fileInput = useRef<HTMLInputElement>(null);
@@ -88,15 +106,17 @@ export function ExpenseFormDialog({
   useEffect(() => {
     if (!open) return;
     const comm = initialCommunity(expense);
-    setTargetCommunityId(comm);
-    setLevel(canChooseLevel && (expense ? expense.communityId === SOCIETY_LEVEL_COMMUNITY_ID : !comm) ? 'society' : 'wing');
-    setDirection(expense?.direction ?? 'debit');
-    setCategory(expense?.category ?? categoryOptions[0]?.value ?? '');
-    setTitle(expense?.title ?? '');
-    setAmount(expense?.amount != null ? String(expense.amount) : '');
-    setSpentOn(expense?.spentOnUtc ? expense.spentOnUtc.slice(0, 10) : new Date().toISOString().slice(0, 10));
-    setVendor(expense?.vendor ?? '');
-    setNotes(expense?.notes ?? '');
+    form.reset({
+      targetCommunityId: comm,
+      level: canChooseLevel && (expense ? expense.communityId === SOCIETY_LEVEL_COMMUNITY_ID : !comm) ? 'society' : 'wing',
+      direction: expense?.direction ?? 'debit',
+      category: expense?.category ?? categoryOptions[0]?.value ?? '',
+      title: expense?.title ?? '',
+      amount: expense?.amount != null ? String(expense.amount) : '',
+      spentOn: expense?.spentOnUtc ? expense.spentOnUtc.slice(0, 10) : new Date().toISOString().slice(0, 10),
+      vendor: expense?.vendor ?? '',
+      notes: expense?.notes ?? '',
+    });
     setAttachments(expense?.attachments ?? []);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, expense, communityId, categoryOptions]);
@@ -104,15 +124,14 @@ export function ExpenseFormDialog({
   const isSociety = canChooseLevel && level === 'society';
   const amountNum = Number.parseFloat(amount);
   const amountValid = Number.isFinite(amountNum) && amountNum > 0;
-  const scopeValid = isSociety ? !!organizationId || !!scope.organizationId : !!targetCommunityId;
+  const scopeValid = isSociety ? !!scope.organizationId : !!targetCommunityId;
   const canSubmit = !!category && !!title.trim() && amountValid && !!spentOn && scopeValid && !uploading;
 
   // Files are stored under a wing: the chosen one, or for a society-level entry the first wing of the society.
   const resolveUploadCommunity = async (): Promise<string | null> => {
     if (!isSociety && targetCommunityId) return targetCommunityId;
     if (scope.scopedCommunityId) return scope.scopedCommunityId;
-    const orgId = organizationId ?? scope.organizationId;
-    const page = await communities.list({ page: 1, pageSize: 1 }, orgId ? { organizationId: orgId } : {}).catch(() => null);
+    const page = await communities.list({ page: 1, pageSize: 1 }).catch(() => null);
     return page?.items[0]?.id ?? null;
   };
 
@@ -144,7 +163,6 @@ export function ExpenseFormDialog({
     try {
       const body = {
         ...(!isSociety && targetCommunityId ? { communityId: targetCommunityId } : {}),
-        ...(organizationId ?? scope.organizationId ? { organizationId: organizationId ?? scope.organizationId } : {}),
         direction,
         category,
         title: title.trim(),
@@ -180,7 +198,7 @@ export function ExpenseFormDialog({
                 <button
                   key={l}
                   type="button"
-                  onClick={() => setLevel(l)}
+                  onClick={() => form.setField('level', l)}
                   className={`h-7.5 flex-1 rounded-[3px] px-3 text-xs font-medium transition-colors ${
                     level === l ? 'bg-primary text-primary-foreground shadow-xs' : 'text-muted-foreground hover:text-foreground'
                   }`}
@@ -196,13 +214,13 @@ export function ExpenseFormDialog({
         ) : null}
         {canChooseLevel && level === 'wing' ? (
           <div className="sm:col-span-2">
-            <label className="mb-1 block text-xs font-medium text-foreground">{t('billing.community')} *</label>
+            <label className="mb-1 block text-xs font-medium text-foreground">{t('common.community')} *</label>
             <EntitySelect
               value={targetCommunityId || null}
-              onChange={(v) => setTargetCommunityId(v ?? '')}
-              fetchPage={makeCommunityFetch(organizationId ?? scope.organizationId)}
+              onChange={(v) => form.setField('targetCommunityId', v ?? '')}
+              fetchPage={fetchCommunityPage}
               resolveLabel={resolveCommunityLabel}
-              placeholder={t('billing.selectWing')}
+              placeholder={t('common.selectCommunity')}
               className="[&>button]:h-9 [&>button]:rounded-[4px] [&>button]:text-xs [&>button]:px-3"
             />
           </div>
@@ -212,7 +230,7 @@ export function ExpenseFormDialog({
           <div className="flex items-center rounded-[4px] bg-muted/60 p-0.5 border border-border/70">
             <button
               type="button"
-              onClick={() => setDirection('debit')}
+              onClick={() => form.setField('direction', 'debit')}
               className={`h-7.5 flex-1 rounded-[3px] px-3 text-xs font-medium transition-colors ${
                 direction === 'debit' ? 'bg-rose-600 text-white shadow-xs' : 'text-muted-foreground hover:text-foreground'
               }`}
@@ -221,7 +239,7 @@ export function ExpenseFormDialog({
             </button>
             <button
               type="button"
-              onClick={() => setDirection('credit')}
+              onClick={() => form.setField('direction', 'credit')}
               className={`h-7.5 flex-1 rounded-[3px] px-3 text-xs font-medium transition-colors ${
                 direction === 'credit' ? 'bg-emerald-600 text-white shadow-xs' : 'text-muted-foreground hover:text-foreground'
               }`}
@@ -231,10 +249,10 @@ export function ExpenseFormDialog({
           </div>
         </div>
         <div>
-          <label className="mb-1 block text-xs font-medium text-foreground">{t('billing.colCategory')} *</label>
-          <Select value={category} onValueChange={setCategory}>
+          <label className="mb-1 block text-xs font-medium text-foreground">{t('common.category')} *</label>
+          <Select value={category} onValueChange={(v) => form.setField('category', v)}>
             <SelectTrigger className="h-9 w-full rounded-[4px] text-xs bg-background">
-              <SelectValue placeholder={t('billing.selectCategory')} />
+              <SelectValue placeholder={t('common.selectCategory')} />
             </SelectTrigger>
             <SelectContent>
               {categoryOptions.map((o) => (
@@ -246,41 +264,37 @@ export function ExpenseFormDialog({
           </Select>
         </div>
         <div>
-          <label className="mb-1 block text-xs font-medium text-foreground">{t('billing.amount')} *</label>
+          <label className="mb-1 block text-xs font-medium text-foreground">{t('common.amount')} *</label>
           <Input
             type="number"
             min={0}
             step="0.01"
-            value={amount}
-            onChange={(e) => setAmount(e.target.value)}
+            {...form.bind('amount')}
             placeholder={t('billing.amountPlaceholder')}
             className="h-9 text-xs rounded-[4px]"
           />
         </div>
         <div className="sm:col-span-2">
-          <label className="mb-1 block text-xs font-medium text-foreground">{t('billing.colTitle')} *</label>
+          <label className="mb-1 block text-xs font-medium text-foreground">{t('common.title')} *</label>
           <Input
-            value={title}
-            onChange={(e) => setTitle(e.target.value)}
+            {...form.bind('title')}
             placeholder={t('billing.expenseTitlePlaceholder')}
             maxLength={200}
             className="h-9 text-xs rounded-[4px]"
           />
         </div>
         <div>
-          <label className="mb-1 block text-xs font-medium text-foreground">{t('billing.spentOn')} *</label>
+          <label className="mb-1 block text-xs font-medium text-foreground">{t('common.date')} *</label>
           <Input
             type="date"
-            value={spentOn}
-            onChange={(e) => setSpentOn(e.target.value)}
+            {...form.bind('spentOn')}
             className="h-9 text-xs rounded-[4px]"
           />
         </div>
         <div>
           <label className="mb-1 block text-xs font-medium text-foreground">{t('billing.colVendor')}</label>
           <Input
-            value={vendor}
-            onChange={(e) => setVendor(e.target.value)}
+            {...form.bind('vendor')}
             placeholder={t('billing.vendorPlaceholder')}
             maxLength={200}
             className="h-9 text-xs rounded-[4px]"
@@ -289,8 +303,7 @@ export function ExpenseFormDialog({
         <div className="sm:col-span-2">
           <label className="mb-1 block text-xs font-medium text-foreground">{t('billing.notes')}</label>
           <textarea
-            value={notes}
-            onChange={(e) => setNotes(e.target.value)}
+            {...form.bind('notes')}
             placeholder={t('billing.notesPlaceholder')}
             maxLength={1000}
             rows={3}
@@ -355,7 +368,7 @@ export function ExpenseFormDialog({
           disabled={busy || !canSubmit}
           className="h-8.5 px-4 rounded-[4px] text-xs font-medium"
         >
-          {isEdit ? t('billing.saveChanges') : t('billing.save')}
+          {isEdit ? t('common.saveChanges') : t('common.save')}
         </Button>
       </div>
     </Dialog>

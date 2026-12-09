@@ -12,11 +12,35 @@ import type { AdminUser } from '@shared/api/adminUsers';
 import type { Role } from '@shared/api/roles';
 import { cn } from '@shared/lib/utils';
 import { tryToast } from '@shared/lib/withToast';
-import { fetchOrgPage, makeCommunityFetch, resolveCommunityLabel, resolveOrgLabel } from '@shared/lib/entityFetchers';
+import { useFormState } from '@shared/lib/hooks/useFormState';
+import { fetchCommunityPage, resolveCommunityLabel } from '@shared/lib/entityFetchers';
+import { useScope } from '@shared/lib/hooks/useScope';
 
 export const ROLE_POWER = 'PowerUser';
 export const ROLE_ORG = 'OrganizationAdmin';
 export const ROLE_COMMUNITY = 'CommunityAdmin';
+
+interface AdminUserForm {
+  name: string;
+  phone: string;
+  email: string;
+  password: string;
+  roleName: string;
+  active: boolean;
+  organizationId: string | null;
+  communityId: string | null;
+}
+
+const EMPTY_FORM: AdminUserForm = {
+  name: '',
+  phone: '',
+  email: '',
+  password: '',
+  roleName: '',
+  active: true,
+  organizationId: null,
+  communityId: null,
+};
 
 export function AdminUserFormDialog({
   open, admin, creatableRoles, dbRoles, onClose, onSaved,
@@ -30,32 +54,31 @@ export function AdminUserFormDialog({
 }) {
   const { t } = useTranslation();
   const isEdit = !!admin;
-  const [name, setName] = useState('');
-  const [phone, setPhone] = useState('');
-  const [email, setEmail] = useState('');
-  const [password, setPassword] = useState('');
-  const [roleName, setRoleName] = useState('');
-  const [active, setActive] = useState(true);
-  const [organizationId, setOrganizationId] = useState<string | null>(null);
-  const [communityId, setCommunityId] = useState<string | null>(null);
+  const form = useFormState<AdminUserForm>(EMPTY_FORM);
+  const { values } = form;
+  const { name, phone, email, password, roleName, active, organizationId, communityId } = values;
   const [busy, setBusy] = useState(false);
 
   const selectedRoleObj = useMemo(
-    () => dbRoles?.find((r) => r.name.toLowerCase() === roleName.toLowerCase()),
+    () => dbRoles?.find((r) => r.code.toLowerCase() === roleName.toLowerCase()),
     [dbRoles, roleName],
   );
   const isCommunityScope = selectedRoleObj ? selectedRoleObj.scope !== 0 : roleName === ROLE_COMMUNITY;
   const isOrgScope = roleName === ROLE_ORG;
 
   const needsOrg = isOrgScope || isCommunityScope;
+  // New admins are created in the session society (admin header).
+  const sessionOrgId = useScope().organizationId ?? null;
   const needsCommunity = isCommunityScope;
 
+  // `n` is the role code (the select value); show the role's display name.
   const roleLabel = (n: string) => {
+    const fromDb = dbRoles?.find((r) => r.code.toLowerCase() === n.toLowerCase());
+    if (fromDb) return fromDb.name;
     if (n === ROLE_POWER) return t('adminUsers.rolePower');
     if (n === ROLE_ORG) return t('adminUsers.roleOrg');
     if (n === ROLE_COMMUNITY) return t('adminUsers.roleCommunity');
-    const fromDb = dbRoles?.find((r) => r.name.toLowerCase() === n.toLowerCase());
-    return fromDb ? fromDb.name : n;
+    return n;
   };
 
   const roleChoices = useMemo(() => {
@@ -80,23 +103,30 @@ export function AdminUserFormDialog({
     return list;
   }, [creatableRoles, admin]);
 
+  // Reset only when the dialog opens / the edited admin changes. Depends on the first creatable
+  // role (a primitive) rather than the `creatableRoles` array, so a new array instance from the
+  // parent can't wipe what the user has typed.
+  const defaultRole = creatableRoles[0] ?? '';
   useEffect(() => {
     if (!open) return;
-    setName(admin?.name ?? '');
-    setPhone(admin?.phone ?? '');
-    setEmail(admin?.email ?? '');
-    setPassword('');
-    setRoleName(admin?.roles[0] ?? creatableRoles[0] ?? '');
-    setActive(admin?.status !== 'Suspended');
     const assignedCommId = admin?.assignments.find((a) => a.communityId)?.communityId ?? null;
-    setCommunityId(assignedCommId);
-    setOrganizationId(null);
+    form.reset({
+      name: admin?.name ?? '',
+      phone: admin?.phone ?? '',
+      email: admin?.email ?? '',
+      password: '',
+      roleName: admin?.roles[0] ?? defaultRole,
+      active: admin?.status !== 'Suspended',
+      organizationId: sessionOrgId,
+      communityId: assignedCommId,
+    });
     if (assignedCommId) {
       communities.get(assignedCommId).then((c) => {
-        if (c?.organizationId) setOrganizationId(c.organizationId);
+        if (c?.organizationId) form.setField('organizationId', c.organizationId);
       }).catch(() => undefined);
     }
-  }, [open, admin, creatableRoles]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, admin, defaultRole]);
 
   const submit = async () => {
     if (busy || !roleName) return;
@@ -104,7 +134,7 @@ export function AdminUserFormDialog({
     if (!isEdit && (!loginIdentifier || password.length < 8)) { toast.error(t('adminUsers.needCredentials')); return; }
     if (isEdit && password && password.length < 8) { toast.error(t('adminUsers.needCredentials')); return; }
     if (needsOrg && !organizationId && !(isEdit && needsCommunity && communityId)) { toast.error(t('adminUsers.needOrg')); return; }
-    if (needsCommunity && !communityId) { toast.error(t('adminUsers.needCommunity')); return; }
+    if (needsCommunity && !communityId) { toast.error(t('common.communityRequired')); return; }
     setBusy(true);
     try {
       const ok = await tryToast(() => (isEdit
@@ -133,13 +163,13 @@ export function AdminUserFormDialog({
       <DialogHeader title={isEdit ? t('adminUsers.editTitle') : t('adminUsers.addTitle')} />
       <div className="flex flex-col gap-3 pt-1">
         <div>
-          <label className="mb-1 block text-xs font-medium text-foreground">{t('adminUsers.name')}</label>
-          <Input value={name} onChange={(e) => setName(e.target.value)} placeholder={t('adminUsers.namePlaceholder')} maxLength={200} className="h-9 text-xs rounded-[4px]" />
+          <label className="mb-1 block text-xs font-medium text-foreground">{t('common.name')}</label>
+          <Input {...form.bind('name')} placeholder={t('adminUsers.namePlaceholder')} maxLength={200} className="h-9 text-xs rounded-[4px]" />
         </div>
 
         <div>
-          <label className="mb-1 block text-xs font-medium text-foreground">{t('adminUsers.role')} *</label>
-          <Select value={roleName} onValueChange={(v) => { setRoleName(v); setOrganizationId(null); setCommunityId(null); }}>
+          <label className="mb-1 block text-xs font-medium text-foreground">{t('common.role')} *</label>
+          <Select value={roleName} onValueChange={(v) => form.setFields({ roleName: v, communityId: null })}>
             <SelectTrigger className="h-9 w-full rounded-[4px] text-xs bg-background">
               <SelectValue placeholder={t('adminUsers.selectRole')} />
             </SelectTrigger>
@@ -153,39 +183,32 @@ export function AdminUserFormDialog({
           <div>
             <label className="mb-1 block text-xs font-medium text-foreground">{t('adminUsers.activeLabel')}</label>
             <div className="flex gap-1 rounded-[4px] bg-muted/60 p-0.5 border border-border/80">
-              <button type="button" onClick={() => setActive(true)} className={cn('flex-1 rounded-[3px] py-1 text-xs font-medium transition-colors', active ? 'bg-background text-foreground shadow-xs' : 'text-muted-foreground')}>{t('adminUsers.statusActive')}</button>
-              <button type="button" onClick={() => setActive(false)} className={cn('flex-1 rounded-[3px] py-1 text-xs font-medium transition-colors', !active ? 'bg-background text-rose-600 shadow-xs' : 'text-muted-foreground')}>{t('adminUsers.statusSuspended')}</button>
+              <button type="button" onClick={() => form.setField('active', true)} className={cn('flex-1 rounded-[3px] py-1 text-xs font-medium transition-colors', active ? 'bg-background text-foreground shadow-xs' : 'text-muted-foreground')}>{t('common.active')}</button>
+              <button type="button" onClick={() => form.setField('active', false)} className={cn('flex-1 rounded-[3px] py-1 text-xs font-medium transition-colors', !active ? 'bg-background text-rose-600 shadow-xs' : 'text-muted-foreground')}>{t('adminUsers.statusSuspended')}</button>
             </div>
           </div>
         ) : (
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <div>
-              <label className="mb-1 block text-xs font-medium text-foreground">{t('adminUsers.phone')}</label>
-              <PhoneField value={phone} onChange={setPhone} placeholder={t('adminUsers.phonePlaceholder')} size="sm" />
+              <label className="mb-1 block text-xs font-medium text-foreground">{t('common.phone')}</label>
+              <PhoneField value={phone} onChange={(v) => form.setField('phone', v)} placeholder={t('adminUsers.phonePlaceholder')} size="sm" />
             </div>
             <div>
-              <label className="mb-1 block text-xs font-medium text-foreground">{t('adminUsers.email')}</label>
-              <Input value={email} onChange={(e) => setEmail(e.target.value)} placeholder={t('adminUsers.emailPlaceholder')} maxLength={256} className="h-9 text-xs rounded-[4px]" />
+              <label className="mb-1 block text-xs font-medium text-foreground">{t('common.email')}</label>
+              <Input {...form.bind('email')} placeholder={t('adminUsers.emailPlaceholder')} maxLength={256} className="h-9 text-xs rounded-[4px]" />
             </div>
           </div>
         )}
 
         <div>
-          <label className="mb-1 block text-xs font-medium text-foreground">{isEdit ? t('adminUsers.newPassword') : t('adminUsers.password')} {isEdit ? '' : '*'}</label>
-          <Input type="password" value={password} onChange={(e) => setPassword(e.target.value)} placeholder={isEdit ? t('adminUsers.newPasswordPlaceholder') : t('adminUsers.passwordPlaceholder')} maxLength={256} className="h-9 text-xs rounded-[4px]" />
+          <label className="mb-1 block text-xs font-medium text-foreground">{isEdit ? t('adminUsers.newPassword') : t('common.password')} {isEdit ? '' : '*'}</label>
+          <Input type="password" {...form.bind('password')} placeholder={isEdit ? t('adminUsers.newPasswordPlaceholder') : t('adminUsers.passwordPlaceholder')} maxLength={256} className="h-9 text-xs rounded-[4px]" />
         </div>
-
-        {needsOrg && (
-          <div>
-            <label className="mb-1 block text-xs font-medium text-foreground">{t('adminUsers.organization')} *</label>
-            <EntitySelect value={organizationId} onChange={(v) => { setOrganizationId(v); setCommunityId(null); }} fetchPage={fetchOrgPage} resolveLabel={resolveOrgLabel} placeholder={t('adminUsers.selectOrg')} className="[&>button]:h-9 [&>button]:rounded-[4px] [&>button]:text-xs [&>button]:px-3" />
-          </div>
-        )}
 
         {needsCommunity && (
           <div>
-            <label className="mb-1 block text-xs font-medium text-foreground">{t('adminUsers.community')} *</label>
-            <EntitySelect value={communityId} onChange={setCommunityId} fetchPage={makeCommunityFetch(organizationId ?? undefined)} resolveLabel={resolveCommunityLabel} placeholder={t('adminUsers.selectCommunity')} className="[&>button]:h-9 [&>button]:rounded-[4px] [&>button]:text-xs [&>button]:px-3" />
+            <label className="mb-1 block text-xs font-medium text-foreground">{t('common.community')} *</label>
+            <EntitySelect value={communityId} onChange={(v) => form.setField('communityId', v)} fetchPage={fetchCommunityPage} resolveLabel={resolveCommunityLabel} placeholder={t('common.selectCommunity')} className="[&>button]:h-9 [&>button]:rounded-[4px] [&>button]:text-xs [&>button]:px-3" />
           </div>
         )}
       </div>
@@ -195,7 +218,7 @@ export function AdminUserFormDialog({
           {t('common.cancel')}
         </Button>
         <Button type="button" onClick={submit} disabled={busy || !roleName} className="h-8.5 px-4 rounded-[4px] text-xs font-medium">
-          {isEdit ? t('adminUsers.saveChanges') : t('adminUsers.createUser')}
+          {isEdit ? t('common.saveChanges') : t('adminUsers.createUser')}
         </Button>
       </div>
     </Dialog>

@@ -21,6 +21,7 @@ import { toFormError, type FormErrorView } from '@shared/api/errors';
 import type { PublicCommunity, PublicSociety, PublicUnit } from '@shared/api/onboarding';
 import { countryFromValue, validatePhoneNumber } from '@shared/lib/countries';
 import { compressImageToDataUrl } from '@shared/lib/image';
+import { useFormState } from '@shared/lib/hooks/useFormState';
 import { validateNewPassword } from './passwordRules';
 import { NO_ERROR } from './useLoginForm';
 import { unitLabel } from '@shared/lib/unitLabel';
@@ -28,6 +29,40 @@ import { unitLabel } from '@shared/lib/unitLabel';
 type Step = 'society' | 'mobile' | 'otp' | 'selfie' | 'preview' | 'personal' | 'id' | 'done';
 const STEP_ORDER: Step[] = ['society', 'mobile', 'otp', 'selfie', 'preview', 'personal', 'id'];
 const RESEND_SECONDS = 24;
+
+/**
+ * Values the user picks / types across the steps. Step, timers, search results, the verified OTP
+ * and the photo data URLs (selfie / ID images) stay separate state.
+ */
+interface RegisterAccountForm {
+  societyId: string | null;
+  communityId: string | null;
+  unitId: string | null;
+  residentType: string | null;
+  phone: string;
+  otp: string;
+  name: string;
+  email: string;
+  dob: string;
+  gender: string | null;
+  password: string;
+  idType: string | null;
+}
+
+const EMPTY_FORM: RegisterAccountForm = {
+  societyId: null,
+  communityId: null,
+  unitId: null,
+  residentType: 'owner',
+  phone: '',
+  otp: '',
+  name: '',
+  email: '',
+  dob: '',
+  gender: null,
+  password: '',
+  idType: null,
+};
 
 function formatCountdown(seconds: number): string {
   const m = Math.floor(seconds / 60).toString().padStart(2, '0');
@@ -42,8 +77,8 @@ export function RegisterAccountPage() {
   const { adoptSession } = useAuth();
 
   const RESIDENT_TYPES: SelectOption[] = [
-    { value: 'owner', label: t('register.owner') },
-    { value: 'tenant', label: t('register.tenant') },
+    { value: 'owner', label: t('common.owner') },
+    { value: 'tenant', label: t('common.tenant') },
   ];
   const ID_TYPES: SelectOption[] = [
     { value: 'aadhaar', label: t('register.aadhaar') },
@@ -61,24 +96,22 @@ export function RegisterAccountPage() {
   const [error, setError] = useState<FormErrorView>(NO_ERROR);
   const [busy, setBusy] = useState(false);
 
+  const form = useFormState<RegisterAccountForm>(EMPTY_FORM);
+  const { values } = form;
+  const { societyId, communityId, unitId, residentType, phone, otp, name, email, dob, gender, password, idType } = values;
+
   const [societySearch, setSocietySearch] = useState('');
   const [societies, setSocieties] = useState<PublicSociety[]>([]);
-  const [societyId, setSocietyId] = useState<string | null>(null);
   const [searching, setSearching] = useState(false);
   const [searched, setSearched] = useState(false);
   const [searchError, setSearchError] = useState('');
 
-  const [communityId, setCommunityId] = useState<string | null>(null);
   const [communities, setCommunities] = useState<PublicCommunity[]>([]);
   const [loadingCommunities, setLoadingCommunities] = useState(false);
 
   const [units, setUnits] = useState<PublicUnit[]>([]);
-  const [unitId, setUnitId] = useState<string | null>(null);
   const [loadingUnits, setLoadingUnits] = useState(false);
-  const [residentType, setResidentType] = useState<string | null>('owner');
 
-  const [phone, setPhone] = useState('');
-  const [otp, setOtp] = useState('');
   const [verifiedCode, setVerifiedCode] = useState('');
   const [countdown, setCountdown] = useState(RESEND_SECONDS);
   const [resending, setResending] = useState(false);
@@ -86,13 +119,6 @@ export function RegisterAccountPage() {
   const [selfie, setSelfie] = useState<string | null>(null);
   const selfieInput = useRef<HTMLInputElement | null>(null);
 
-  const [name, setName] = useState('');
-  const [email, setEmail] = useState('');
-  const [dob, setDob] = useState('');
-  const [gender, setGender] = useState<string | null>(null);
-  const [password, setPassword] = useState('');
-
-  const [idType, setIdType] = useState<string | null>(null);
   const [idFront, setIdFront] = useState<string | null>(null);
   const [idBack, setIdBack] = useState<string | null>(null);
   const idFrontInput = useRef<HTMLInputElement | null>(null);
@@ -135,7 +161,7 @@ export function RegisterAccountPage() {
   useEffect(() => {
     if (!societyId) {
       setCommunities([]);
-      setCommunityId(null);
+      form.setField('communityId', null);
       return;
     }
     setLoadingCommunities(true);
@@ -143,17 +169,18 @@ export function RegisterAccountPage() {
       .then((list) => {
         setCommunities(list);
         if (list.length === 1) {
-          setCommunityId(list[0].id);
+          form.setField('communityId', list[0].id);
         }
       })
       .catch(() => setCommunities([]))
       .finally(() => setLoadingCommunities(false));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [societyId]);
 
   useEffect(() => {
     if (!communityId) {
       setUnits([]);
-      setUnitId(null);
+      form.setField('unitId', null);
       return;
     }
     setLoadingUnits(true);
@@ -161,6 +188,7 @@ export function RegisterAccountPage() {
       .then(setUnits)
       .catch(() => setUnits([]))
       .finally(() => setLoadingUnits(false));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [communityId]);
 
   useEffect(() => {
@@ -192,15 +220,13 @@ export function RegisterAccountPage() {
   };
 
   const chooseSociety = (s: PublicSociety) => {
-    setSocietyId(s.id);
+    form.setFields({ societyId: s.id, communityId: null, unitId: null });
     setSocietySearch(s.name);
     setSocieties([]);
-    setCommunityId(null);
-    setUnitId(null);
   };
 
   const nextFromCommunity = () => {
-    if (!societyId) { warn(t('register.selectSociety')); return; }
+    if (!societyId) { warn(t('common.selectOrganization')); return; }
     if (!communityId) { warn(t('register.towerPlaceholder')); return; }
     if (!unitId) { warn(t('register.unitPlaceholder')); return; }
     setError(NO_ERROR);
@@ -214,7 +240,7 @@ export function RegisterAccountPage() {
     setBusy(true);
     setError(NO_ERROR);
     try { await onboarding.requestOtp(phone.trim()); } catch { void 0; }
-    finally { setOtp(''); setCountdown(RESEND_SECONDS); setStep('otp'); setBusy(false); }
+    finally { form.setField('otp', ''); setCountdown(RESEND_SECONDS); setStep('otp'); setBusy(false); }
   };
 
   const verifyOtp = async () => {
@@ -250,7 +276,7 @@ export function RegisterAccountPage() {
 
   const submitRegister = async () => {
     if (busy) return;
-    if (!name.trim()) { warn(t('register.fullName')); return; }
+    if (!name.trim()) { warn(t('common.fullName')); return; }
     const pwError = validateNewPassword(password);
     if (pwError) { warn(t(`forgot.${pwError}`)); return; }
     if (!idType) { warn(t('register.selectIdType')); return; }
@@ -292,7 +318,7 @@ export function RegisterAccountPage() {
           <h1 className="text-xl font-extrabold">{t('register.doneTitle')}</h1>
           <p className="text-sm leading-relaxed text-muted-foreground">{t('register.doneSubtitle')}</p>
           <div className="w-full rounded-2xl border border-border bg-muted/40 p-4 text-left text-sm">
-            <Row label={t('register.name')} value={name} />
+            <Row label={t('common.name')} value={name} />
             <Row label={t('register.unitSummary')} value={unitOptions.find((u) => u.value === unitId)?.label ?? ''} />
             <Row label={t('register.memberType')} value={RESIDENT_TYPES.find((r) => r.value === residentType)?.label ?? ''} />
           </div>
@@ -320,10 +346,10 @@ export function RegisterAccountPage() {
             <p className="-mt-1 text-sm text-muted-foreground">{t('register.createSubtitle')}</p>
             <FormBanner message={error.message} />
             <TextField
-              label={t('register.selectSociety')}
+              label={t('common.selectOrganization')}
               icon={Search}
               value={societySearch}
-              onChange={(e) => { setSocietySearch(e.target.value); setSocietyId(null); setCommunityId(null); setUnitId(null); }}
+              onChange={(e) => { setSocietySearch(e.target.value); form.setFields({ societyId: null, communityId: null, unitId: null }); }}
               placeholder={t('register.societyPlaceholder')}
             />
             {!societyId && societies.length > 0 ? (
@@ -348,7 +374,7 @@ export function RegisterAccountPage() {
                   value={communityId}
                   options={communityOptions}
                   placeholder={loadingCommunities ? t('register.searching') : t('register.towerPlaceholder')}
-                  onChange={(v) => { setCommunityId(v); setUnitId(null); }}
+                  onChange={(v) => form.setFields({ communityId: v, unitId: null })}
                 />
                 {communityId ? (
                   <SelectField
@@ -356,10 +382,10 @@ export function RegisterAccountPage() {
                     value={unitId}
                     options={unitOptions}
                     placeholder={loadingUnits ? t('register.searching') : t('register.unitPlaceholder')}
-                    onChange={setUnitId}
+                    onChange={(v) => form.setField('unitId', v)}
                   />
                 ) : null}
-                <SelectField label={t('register.residentType')} value={residentType} options={RESIDENT_TYPES} onChange={setResidentType} />
+                <SelectField label={t('common.residentType')} value={residentType} options={RESIDENT_TYPES} onChange={(v) => form.setField('residentType', v)} />
               </>
             ) : null}
             <PrimaryButton label={t('register.next')} onClick={nextFromCommunity} />
@@ -373,7 +399,7 @@ export function RegisterAccountPage() {
             <h1 className="text-xl font-extrabold">{t('register.mobileTitle')}</h1>
             <p className="-mt-1 text-sm text-muted-foreground">{t('register.mobileSubtitle')}</p>
             <FormBanner message={error.message} />
-            <PhoneField label={t('register.mobileNumber')} value={phone} onChange={setPhone} disabled={busy} placeholder={t('register.mobilePlaceholder')} onEnter={sendOtp} />
+            <PhoneField label={t('common.mobileNumber')} value={phone} onChange={(v) => form.setField('phone', v)} disabled={busy} placeholder={t('register.mobilePlaceholder')} onEnter={sendOtp} />
             <PrimaryButton label={t('register.sendOtp')} loading={busy} onClick={sendOtp} />
           </>
         ) : step === 'otp' ? (
@@ -383,7 +409,7 @@ export function RegisterAccountPage() {
               {t('register.otpSentTo')} <span className="font-bold text-foreground">{phone}</span>
             </p>
             <FormBanner message={error.message} />
-            <OtpField value={otp} onChange={setOtp} disabled={busy} onComplete={verifyOtp} />
+            <OtpField value={otp} onChange={(v) => form.setField('otp', v)} disabled={busy} onComplete={verifyOtp} />
             <div className="flex items-center justify-center text-sm">
               <span className="text-muted-foreground">{t('register.didntReceive')} </span>
               {countdown > 0 ? (
@@ -423,21 +449,21 @@ export function RegisterAccountPage() {
             <h1 className="text-xl font-extrabold">{t('register.personalTitle')}</h1>
             <p className="-mt-1 text-sm text-muted-foreground">{t('register.personalSubtitle')}</p>
             <FormBanner message={error.message} />
-            <TextField label={t('register.fullName')} icon={User} value={name} onChange={(e) => setName(e.target.value)} placeholder={t('register.fullNamePlaceholder')} />
-            <TextField label={t('register.emailOptional')} icon={Mail} type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder={t('register.emailPlaceholder')} />
+            <TextField label={t('common.fullName')} icon={User} {...form.bind('name')} placeholder={t('register.fullNamePlaceholder')} />
+            <TextField label={t('register.emailOptional')} icon={Mail} type="email" {...form.bind('email')} placeholder={t('common.emailPlaceholder')} />
             <Field label={t('register.dateOfBirth')}>
-              <input type="date" value={dob} onChange={(e) => setDob(e.target.value)} className="h-12 w-full rounded-xl border border-input bg-card px-3 text-base outline-none focus-visible:ring-1 focus-visible:ring-ring" />
+              <input type="date" {...form.bind('dob')} className="h-12 w-full rounded-xl border border-input bg-card px-3 text-base outline-none focus-visible:ring-1 focus-visible:ring-ring" />
             </Field>
-            <SelectField label={t('register.gender')} value={gender} options={GENDERS} onChange={setGender} />
-            <PasswordField label={t('register.password')} value={password} onChange={setPassword} placeholder={t('register.passwordPlaceholder')} />
-            <PrimaryButton label={t('register.next')} onClick={() => { if (!name.trim()) { warn(t('register.fullName')); return; } const pwError = validateNewPassword(password); if (pwError) { warn(t(`forgot.${pwError}`)); return; } setError(NO_ERROR); setStep('id'); }} />
+            <SelectField label={t('register.gender')} value={gender} options={GENDERS} onChange={(v) => form.setField('gender', v)} />
+            <PasswordField label={t('common.password')} value={password} onChange={(v) => form.setField('password', v)} placeholder={t('register.passwordPlaceholder')} />
+            <PrimaryButton label={t('register.next')} onClick={() => { if (!name.trim()) { warn(t('common.fullName')); return; } const pwError = validateNewPassword(password); if (pwError) { warn(t(`forgot.${pwError}`)); return; } setError(NO_ERROR); setStep('id'); }} />
           </>
         ) : (
           <>
             <h1 className="text-xl font-extrabold">{t('register.idTitle')}</h1>
             <p className="-mt-1 text-sm text-muted-foreground">{t('register.idSubtitle')}</p>
             <FormBanner message={error.message} />
-            <SelectField label={t('register.selectIdType')} value={idType} options={ID_TYPES} placeholder={t('register.idTypePlaceholder')} onChange={setIdType} />
+            <SelectField label={t('register.selectIdType')} value={idType} options={ID_TYPES} placeholder={t('register.idTypePlaceholder')} onChange={(v) => form.setField('idType', v)} />
             <div className="grid grid-cols-2 gap-3">
               <UploadTile label={t('register.frontSide')} value={idFront} onClear={() => setIdFront(null)} onClick={() => idFrontInput.current?.click()} uploadLabel={t('register.upload')} />
               <UploadTile label={t('register.backSide')} value={idBack} onClear={() => setIdBack(null)} onClick={() => idBackInput.current?.click()} uploadLabel={t('register.upload')} />

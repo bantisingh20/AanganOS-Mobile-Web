@@ -198,7 +198,7 @@ export function RolesPage() {
             emptyIcon={<Shield className="h-6 w-6 text-muted-foreground/50" />}
             emptyText={t('roles.empty')}
             pagination={{ page, pageSize, total, onPageChange: list.setPage, onPageSizeChange: list.setPageSize }}
-            renderCard={(r, i) => (
+            renderCard={(r) => (
               <>
                 <div className="flex items-start justify-between gap-2">
                   <div className="flex items-center gap-2 min-w-0">
@@ -207,7 +207,7 @@ export function RolesPage() {
                     </span>
                     <div className="min-w-0">
                       <div className="truncate text-sm font-semibold text-foreground">{r.name}</div>
-                      <div className="font-mono text-xs text-muted-foreground">#{(page - 1) * pageSize + i + 1}</div>
+                      <div className="truncate font-mono text-xs text-muted-foreground">{r.code}</div>
                     </div>
                   </div>
                   {scopeBadge(r, 'shrink-0')}
@@ -223,7 +223,7 @@ export function RolesPage() {
                 <THead>
                   <TR className="border-b border-border bg-muted/40">
                     <TH className="w-10 py-1.5 px-2 text-center text-[10.5px] font-semibold">#</TH>
-                    <TH className="py-1.5 px-2 text-[10.5px] font-semibold">{t('roles.colRole')}</TH>
+                    <TH className="py-1.5 px-2 text-[10.5px] font-semibold">{t('common.role')}</TH>
                     <TH className="py-1.5 px-2 text-[10.5px] font-semibold">{t('roles.colScope')}</TH>
                     <TH className="py-1.5 px-2 text-[10.5px] font-semibold">{t('roles.colPermissions')}</TH>
                     <TH className="w-28 py-1.5 px-2 text-right text-[10.5px] font-semibold">{t('common.actions')}</TH>
@@ -240,7 +240,7 @@ export function RolesPage() {
                           </span>
                           <div>
                             <span className="font-semibold text-xs text-foreground leading-none">{r.name}</span>
-                            <span className="block font-mono text-[9px] text-muted-foreground leading-none mt-0.5">ID: {r.id.slice(0, 8)}</span>
+                            <span className="block font-mono text-[9px] text-muted-foreground leading-none mt-0.5">{r.code}</span>
                           </div>
                         </div>
                       </TD>

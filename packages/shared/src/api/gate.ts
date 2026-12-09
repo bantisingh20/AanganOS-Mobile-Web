@@ -52,7 +52,6 @@ export interface VisitorListFilters {
   status?: string;
   category?: string;
   hostUnitId?: string;
-  organizationId?: string;
   fromDate?: string;
   toDate?: string;
 }
@@ -262,7 +261,6 @@ export class GateClient {
       status: filters.status,
       category: filters.category,
       hostUnitId: filters.hostUnitId,
-      organizationId: filters.organizationId,
       fromDate: filters.fromDate,
       toDate: filters.toDate,
     });

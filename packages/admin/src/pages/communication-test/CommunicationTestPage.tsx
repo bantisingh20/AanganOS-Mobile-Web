@@ -27,10 +27,69 @@ import type {
   TestSmsResponse,
 } from '@shared/api/communicationTest';
 import { useAsync } from '@shared/lib/hooks/useAsync';
+import { useFormState } from '@shared/lib/hooks/useFormState';
 import { useIsCompact } from '@shared/lib/hooks/useMediaQuery';
 import { PageShell, ResponsiveTabs } from '@shared/components/layout';
 import { cn } from '@shared/lib/utils';
 import { useTranslation } from 'react-i18next';
+
+interface EmailTestForm {
+  useAppSettings: boolean;
+  host: string;
+  port: number;
+  user: string;
+  password: string;
+  fromName: string;
+  fromEmail: string;
+  enableSsl: boolean;
+  toEmail: string;
+  subject: string;
+  body: string;
+}
+
+const EMPTY_EMAIL_FORM: EmailTestForm = {
+  useAppSettings: true,
+  host: '',
+  port: 587,
+  user: '',
+  password: '',
+  fromName: 'AanganOS Support',
+  fromEmail: '',
+  enableSsl: true,
+  toEmail: '',
+  subject: 'AanganOS SMTP Delivery Test',
+  body: 'This is a test email sent from AanganOS Admin to verify SMTP communication settings.',
+};
+
+interface SmsTestForm {
+  useAppSettings: boolean;
+  provider: 'GenericHttp' | 'Twilio' | 'Fast2SMS';
+  apiUrl: string;
+  apiKey: string;
+  senderId: string;
+  accountSid: string;
+  authToken: string;
+  fromNumber: string;
+  httpMethod: 'POST' | 'GET';
+  customBodyTemplate: string;
+  toPhone: string;
+  message: string;
+}
+
+const EMPTY_SMS_FORM: SmsTestForm = {
+  useAppSettings: true,
+  provider: 'GenericHttp',
+  apiUrl: '',
+  apiKey: '',
+  senderId: '',
+  accountSid: '',
+  authToken: '',
+  fromNumber: '',
+  httpMethod: 'POST',
+  customBodyTemplate: '',
+  toPhone: '',
+  message: 'AanganOS SMS Gateway test: Your communication setup is working properly!',
+};
 
 export function CommunicationTestPage() {
   const { t } = useTranslation();
@@ -46,55 +105,58 @@ export function CommunicationTestPage() {
   const config = summaryQuery.data as CommunicationConfigSummary | null;
 
   // ------------------------- Email (SMTP) State -------------------------
-  const [emailUseAppSettings, setEmailUseAppSettings] = useState(true);
-  const [smtpHost, setSmtpHost] = useState('');
-  const [smtpPort, setSmtpPort] = useState(587);
-  const [smtpUser, setSmtpUser] = useState('');
-  const [smtpPassword, setSmtpPassword] = useState('');
-  const [smtpFromName, setSmtpFromName] = useState('AanganOS Support');
-  const [smtpFromEmail, setSmtpFromEmail] = useState('');
-  const [smtpEnableSsl, setSmtpEnableSsl] = useState(true);
+  // SMTP credentials + test payload live in one form object.
+  const emailForm = useFormState<EmailTestForm>(EMPTY_EMAIL_FORM);
+  const {
+    useAppSettings: emailUseAppSettings,
+    host: smtpHost,
+    port: smtpPort,
+    user: smtpUser,
+    password: smtpPassword,
+    fromName: smtpFromName,
+    fromEmail: smtpFromEmail,
+    enableSsl: smtpEnableSsl,
+    toEmail,
+    subject: emailSubject,
+    body: emailBody,
+  } = emailForm.values;
   const [showSmtpPassword, setShowSmtpPassword] = useState(false);
-
-  // Email test payload
-  const [toEmail, setToEmail] = useState('');
-  const [emailSubject, setEmailSubject] = useState('AanganOS SMTP Delivery Test');
-  const [emailBody, setEmailBody] = useState(
-    'This is a test email sent from AanganOS Admin to verify SMTP communication settings.'
-  );
   const [emailBusy, setEmailBusy] = useState(false);
   const [emailResult, setEmailResult] = useState<TestEmailResponse | null>(null);
 
   // ------------------------- SMS State -------------------------
-  const [smsUseAppSettings, setSmsUseAppSettings] = useState(true);
-  const [smsProvider, setSmsProvider] = useState<'GenericHttp' | 'Twilio' | 'Fast2SMS'>('GenericHttp');
-  const [smsApiUrl, setSmsApiUrl] = useState('');
-  const [smsApiKey, setSmsApiKey] = useState('');
-  const [smsSenderId, setSmsSenderId] = useState('');
-  const [smsAccountSid, setSmsAccountSid] = useState('');
-  const [smsAuthToken, setSmsAuthToken] = useState('');
-  const [smsFromNumber, setSmsFromNumber] = useState('');
-  const [smsHttpMethod, setSmsHttpMethod] = useState<'POST' | 'GET'>('POST');
-  const [smsCustomBodyTemplate, setSmsCustomBodyTemplate] = useState('');
+  // SMS gateway credentials + test payload live in one form object.
+  const smsForm = useFormState<SmsTestForm>(EMPTY_SMS_FORM);
+  const {
+    useAppSettings: smsUseAppSettings,
+    provider: smsProvider,
+    apiUrl: smsApiUrl,
+    apiKey: smsApiKey,
+    senderId: smsSenderId,
+    accountSid: smsAccountSid,
+    authToken: smsAuthToken,
+    fromNumber: smsFromNumber,
+    httpMethod: smsHttpMethod,
+    customBodyTemplate: smsCustomBodyTemplate,
+    toPhone,
+    message: smsMessage,
+  } = smsForm.values;
   const [showSmsSecret, setShowSmsSecret] = useState(false);
-
-  // SMS test payload
-  const [toPhone, setToPhone] = useState('');
-  const [smsMessage, setSmsMessage] = useState(
-    'AanganOS SMS Gateway test: Your communication setup is working properly!'
-  );
   const [smsBusy, setSmsBusy] = useState(false);
   const [smsResult, setSmsResult] = useState<TestSmsResponse | null>(null);
 
   // Sync default values when config loads
   useEffect(() => {
     if (config?.smtp) {
-      if (!smtpHost && config.smtp.host) setSmtpHost(config.smtp.host);
-      if (config.smtp.port) setSmtpPort(config.smtp.port);
-      if (!smtpUser && config.smtp.user) setSmtpUser(config.smtp.user);
-      if (!smtpFromName && config.smtp.fromName) setSmtpFromName(config.smtp.fromName);
-      if (!smtpFromEmail && config.smtp.user) setSmtpFromEmail(config.smtp.user);
+      const patch: Partial<EmailTestForm> = {};
+      if (!smtpHost && config.smtp.host) patch.host = config.smtp.host;
+      if (config.smtp.port) patch.port = config.smtp.port;
+      if (!smtpUser && config.smtp.user) patch.user = config.smtp.user;
+      if (!smtpFromName && config.smtp.fromName) patch.fromName = config.smtp.fromName;
+      if (!smtpFromEmail && config.smtp.user) patch.fromEmail = config.smtp.user;
+      emailForm.setFields(patch);
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [config]);
 
   // Handle Send Test Email
@@ -269,7 +331,7 @@ export function CommunicationTestPage() {
               <div className="grid grid-cols-2 gap-2 bg-muted/50 p-1.5 rounded-lg border border-border">
                 <button
                   type="button"
-                  onClick={() => setEmailUseAppSettings(true)}
+                  onClick={() => emailForm.setField('useAppSettings', true)}
                   className={cn(
                     'py-2 text-xs font-semibold rounded-md transition-all',
                     emailUseAppSettings
@@ -281,7 +343,7 @@ export function CommunicationTestPage() {
                 </button>
                 <button
                   type="button"
-                  onClick={() => setEmailUseAppSettings(false)}
+                  onClick={() => emailForm.setField('useAppSettings', false)}
                   className={cn(
                     'py-2 text-xs font-semibold rounded-md transition-all',
                     !emailUseAppSettings
@@ -355,8 +417,7 @@ export function CommunicationTestPage() {
                     <label className="text-xs font-medium text-foreground">SMTP Host *</label>
                     <Input
                       placeholder="e.g. mail.sharcnix.com or smtp.gmail.com"
-                      value={smtpHost}
-                      onChange={(e) => setSmtpHost(e.target.value)}
+                      {...emailForm.bind('host')}
                       className="mt-1 font-mono text-xs"
                       required
                     />
@@ -369,7 +430,7 @@ export function CommunicationTestPage() {
                         type="number"
                         placeholder="587"
                         value={smtpPort}
-                        onChange={(e) => setSmtpPort(Number(e.target.value))}
+                        onChange={(e) => emailForm.setField('port', Number(e.target.value))}
                         className="mt-1 font-mono text-xs"
                         required
                       />
@@ -381,7 +442,7 @@ export function CommunicationTestPage() {
                           type="checkbox"
                           id="smtpSsl"
                           checked={smtpEnableSsl}
-                          onChange={(e) => setSmtpEnableSsl(e.target.checked)}
+                          onChange={(e) => emailForm.setField('enableSsl', e.target.checked)}
                           className="h-4 w-4 rounded border-border text-primary focus:ring-primary"
                         />
                         <label htmlFor="smtpSsl" className="text-xs text-foreground cursor-pointer select-none">
@@ -395,8 +456,7 @@ export function CommunicationTestPage() {
                     <label className="text-xs font-medium text-foreground">SMTP Username *</label>
                     <Input
                       placeholder="e.g. info@sharcnix.com"
-                      value={smtpUser}
-                      onChange={(e) => setSmtpUser(e.target.value)}
+                      {...emailForm.bind('user')}
                       className="mt-1 font-mono text-xs"
                     />
                   </div>
@@ -407,8 +467,7 @@ export function CommunicationTestPage() {
                       <Input
                         type={showSmtpPassword ? 'text' : 'password'}
                         placeholder="Password or App Password"
-                        value={smtpPassword}
-                        onChange={(e) => setSmtpPassword(e.target.value)}
+                        {...emailForm.bind('password')}
                         className="pr-10 text-xs font-mono"
                       />
                       <button
@@ -426,8 +485,7 @@ export function CommunicationTestPage() {
                       <label className="text-xs font-medium text-foreground">From Name</label>
                       <Input
                         placeholder="Sharcnix Support"
-                        value={smtpFromName}
-                        onChange={(e) => setSmtpFromName(e.target.value)}
+                        {...emailForm.bind('fromName')}
                         className="mt-1 text-xs"
                       />
                     </div>
@@ -435,8 +493,7 @@ export function CommunicationTestPage() {
                       <label className="text-xs font-medium text-foreground">From Email</label>
                       <Input
                         placeholder="info@sharcnix.com"
-                        value={smtpFromEmail}
-                        onChange={(e) => setSmtpFromEmail(e.target.value)}
+                        {...emailForm.bind('fromEmail')}
                         className="mt-1 text-xs font-mono"
                       />
                     </div>
@@ -462,8 +519,7 @@ export function CommunicationTestPage() {
                   <Input
                     type="email"
                     placeholder="Enter email to receive test message (e.g. yourname@domain.com)"
-                    value={toEmail}
-                    onChange={(e) => setToEmail(e.target.value)}
+                    {...emailForm.bind('toEmail')}
                     className="mt-1 text-xs"
                     required
                   />
@@ -473,8 +529,7 @@ export function CommunicationTestPage() {
                   <label className="text-xs font-medium text-foreground">Subject</label>
                   <Input
                     placeholder="Email subject"
-                    value={emailSubject}
-                    onChange={(e) => setEmailSubject(e.target.value)}
+                    {...emailForm.bind('subject')}
                     className="mt-1 text-xs"
                   />
                 </div>
@@ -484,8 +539,7 @@ export function CommunicationTestPage() {
                   <textarea
                     rows={3}
                     placeholder="Email message content"
-                    value={emailBody}
-                    onChange={(e) => setEmailBody(e.target.value)}
+                    {...emailForm.bind('body')}
                     className="w-full mt-1 rounded-md border border-input bg-background px-3 py-2 text-xs shadow-sm focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
                   />
                 </div>
@@ -612,7 +666,7 @@ export function CommunicationTestPage() {
               <div className="grid grid-cols-2 gap-2 bg-muted/50 p-1.5 rounded-lg border border-border">
                 <button
                   type="button"
-                  onClick={() => setSmsUseAppSettings(true)}
+                  onClick={() => smsForm.setField('useAppSettings', true)}
                   className={cn(
                     'py-2 text-xs font-semibold rounded-md transition-all',
                     smsUseAppSettings
@@ -624,7 +678,7 @@ export function CommunicationTestPage() {
                 </button>
                 <button
                   type="button"
-                  onClick={() => setSmsUseAppSettings(false)}
+                  onClick={() => smsForm.setField('useAppSettings', false)}
                   className={cn(
                     'py-2 text-xs font-semibold rounded-md transition-all',
                     !smsUseAppSettings
@@ -689,7 +743,7 @@ export function CommunicationTestPage() {
                     <label className="text-xs font-medium text-foreground">SMS Provider / Protocol</label>
                     <select
                       value={smsProvider}
-                      onChange={(e) => setSmsProvider(e.target.value as any)}
+                      onChange={(e) => smsForm.setField('provider', e.target.value as SmsTestForm['provider'])}
                       className="mt-1 w-full rounded-md border border-input bg-background px-3 py-2 text-xs shadow-sm focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
                     >
                       <option value="GenericHttp">Generic REST / HTTP URL (Fast2SMS, MSG91, Textlocal, etc.)</option>
@@ -704,8 +758,7 @@ export function CommunicationTestPage() {
                         <label className="text-xs font-medium text-foreground">Twilio Account SID *</label>
                         <Input
                           placeholder="ACxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
-                          value={smsAccountSid}
-                          onChange={(e) => setSmsAccountSid(e.target.value)}
+                          {...smsForm.bind('accountSid')}
                           className="mt-1 font-mono text-xs"
                           required
                         />
@@ -716,8 +769,7 @@ export function CommunicationTestPage() {
                           <Input
                             type={showSmsSecret ? 'text' : 'password'}
                             placeholder="Auth Token"
-                            value={smsAuthToken}
-                            onChange={(e) => setSmsAuthToken(e.target.value)}
+                            {...smsForm.bind('authToken')}
                             className="pr-10 text-xs font-mono"
                             required
                           />
@@ -734,8 +786,7 @@ export function CommunicationTestPage() {
                         <label className="text-xs font-medium text-foreground">From Number / Sender ID</label>
                         <Input
                           placeholder="+1234567890"
-                          value={smsFromNumber}
-                          onChange={(e) => setSmsFromNumber(e.target.value)}
+                          {...smsForm.bind('fromNumber')}
                           className="mt-1 font-mono text-xs"
                         />
                       </div>
@@ -750,8 +801,7 @@ export function CommunicationTestPage() {
                           <Input
                             type={showSmsSecret ? 'text' : 'password'}
                             placeholder="Fast2SMS API Key"
-                            value={smsApiKey}
-                            onChange={(e) => setSmsApiKey(e.target.value)}
+                            {...smsForm.bind('apiKey')}
                             className="pr-10 text-xs font-mono"
                             required
                           />
@@ -773,8 +823,7 @@ export function CommunicationTestPage() {
                         <label className="text-xs font-medium text-foreground">API Gateway Endpoint URL *</label>
                         <Input
                           placeholder="https://api.sms-provider.com/send?to={phone}&msg={message}&key={apiKey}"
-                          value={smsApiUrl}
-                          onChange={(e) => setSmsApiUrl(e.target.value)}
+                          {...smsForm.bind('apiUrl')}
                           className="mt-1 font-mono text-xs"
                           required
                         />
@@ -788,7 +837,7 @@ export function CommunicationTestPage() {
                           <label className="text-xs font-medium text-foreground">HTTP Method</label>
                           <select
                             value={smsHttpMethod}
-                            onChange={(e) => setSmsHttpMethod(e.target.value as any)}
+                            onChange={(e) => smsForm.setField('httpMethod', e.target.value as SmsTestForm['httpMethod'])}
                             className="mt-1 w-full rounded-md border border-input bg-background px-3 py-2 text-xs shadow-sm focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
                           >
                             <option value="POST">POST</option>
@@ -799,8 +848,7 @@ export function CommunicationTestPage() {
                           <label className="text-xs font-medium text-foreground">Sender ID (Optional)</label>
                           <Input
                             placeholder="AANGAN"
-                            value={smsSenderId}
-                            onChange={(e) => setSmsSenderId(e.target.value)}
+                            {...smsForm.bind('senderId')}
                             className="mt-1 text-xs"
                           />
                         </div>
@@ -810,8 +858,7 @@ export function CommunicationTestPage() {
                         <label className="text-xs font-medium text-foreground">API Key / Token (Optional)</label>
                         <Input
                           placeholder="Provider API Key"
-                          value={smsApiKey}
-                          onChange={(e) => setSmsApiKey(e.target.value)}
+                          {...smsForm.bind('apiKey')}
                           className="mt-1 font-mono text-xs"
                         />
                       </div>
@@ -822,8 +869,7 @@ export function CommunicationTestPage() {
                           <textarea
                             rows={2}
                             placeholder='e.g. {"to":"{phone}","message":"{message}"}'
-                            value={smsCustomBodyTemplate}
-                            onChange={(e) => setSmsCustomBodyTemplate(e.target.value)}
+                            {...smsForm.bind('customBodyTemplate')}
                             className="w-full mt-1 rounded-md border border-input bg-background px-3 py-1.5 text-xs font-mono shadow-sm focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
                           />
                         </div>
@@ -850,8 +896,7 @@ export function CommunicationTestPage() {
                   </label>
                   <Input
                     placeholder="e.g. +919876543210 or 9876543210"
-                    value={toPhone}
-                    onChange={(e) => setToPhone(e.target.value)}
+                    {...smsForm.bind('toPhone')}
                     className="mt-1 font-mono text-xs"
                     required
                   />
@@ -862,8 +907,7 @@ export function CommunicationTestPage() {
                   <textarea
                     rows={3}
                     placeholder="Enter SMS message text"
-                    value={smsMessage}
-                    onChange={(e) => setSmsMessage(e.target.value)}
+                    {...smsForm.bind('message')}
                     className="w-full mt-1 rounded-md border border-input bg-background px-3 py-2 text-xs shadow-sm focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
                   />
                   <div className="flex justify-between text-[11px] text-muted-foreground mt-1">

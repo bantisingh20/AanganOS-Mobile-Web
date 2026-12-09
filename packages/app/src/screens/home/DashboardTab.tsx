@@ -37,7 +37,7 @@ export function DashboardTab({
 
   // Role-based dynamic tiles from backend menu & permissions. Read FIRST so the widget queries below
   // only run for sections this user can actually see (guards no longer fire resident-only calls).
-  const { tiles } = useDynamicTiles();
+  const { tiles, loading: tilesLoading } = useDynamicTiles();
   const permittedCodes = useMemo(() => new Set(tiles.map((t) => t.code)), [tiles]);
 
   const canSeeMaintenance = permittedCodes.has('maintenance') || permittedCodes.has('billing');
@@ -200,6 +200,18 @@ export function DashboardTab({
               })}
             </div>
           </section>
+        ) : tilesLoading ? (
+          // Placeholder while the menu loads (first start after login, before anything is saved).
+          <section className="rounded-3xl bg-card p-3 shadow-sm border border-border/60">
+            <div className="grid grid-cols-3 min-[400px]:grid-cols-4 gap-y-3.5 gap-x-1 sm:gap-x-2">
+              {Array.from({ length: 8 }, (_, i) => (
+                <div key={i} className="flex flex-col items-center gap-1.5 p-1">
+                  <span className="h-13 w-13 animate-pulse rounded-2xl bg-muted" />
+                  <span className="h-2.5 w-12 animate-pulse rounded bg-muted" />
+                </div>
+              ))}
+            </div>
+          </section>
         ) : null}
 
         {/* 4. MAINTENANCE DUES & BILLING WIDGET (ONLY SHOWN IF USER HAS MAINTENANCE ACCESS) */}
@@ -225,7 +237,9 @@ export function DashboardTab({
             </div>
 
             <div className="pt-3 flex items-center justify-between">
-              {totalDue > 0 ? (
+              {billsQuery.loading && !billsQuery.data ? (
+                <div className="h-9 w-full animate-pulse rounded-xl bg-muted" />
+              ) : totalDue > 0 ? (
                 <>
                   <div>
                     <span className="text-[11px] font-bold uppercase tracking-wider text-destructive">Payment Due</span>
@@ -329,7 +343,9 @@ export function DashboardTab({
             </div>
 
             <div className="overflow-hidden rounded-2xl bg-card shadow-sm border border-border/60">
-              {notices.length === 0 ? (
+              {noticesQuery.loading && !noticesQuery.data ? (
+                <div className="m-4 h-10 animate-pulse rounded-xl bg-muted" />
+              ) : notices.length === 0 ? (
                 <p className="px-4 py-8 text-center text-xs text-muted-foreground">
                   {t('home.noNoticesDays', { days: RECENT_NOTICE_DAYS })}
                 </p>

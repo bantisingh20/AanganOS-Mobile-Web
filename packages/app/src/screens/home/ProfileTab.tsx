@@ -70,9 +70,9 @@ export function ProfileTab({
             </div>
           </div>
           <div className="relative mt-4 flex border-t border-white/20 pt-3">
-            <ProfileStat icon={Building2} value={societyName || '—'} label={t('users.society')} />
+            <ProfileStat icon={Building2} value={societyName || '—'} label={t('common.organization')} />
             <span className="w-px bg-white/20" />
-            <ProfileStat icon={Award} value={roleLabel} label={t('profile.role')} />
+            <ProfileStat icon={Award} value={roleLabel} label={t('common.role')} />
           </div>
         </section>
 
@@ -185,7 +185,7 @@ function PresenceRow() {
         {atHome ? <HomeIcon className="h-5 w-5 text-primary" /> : <Footprints className="h-5 w-5 text-primary" />}
       </span>
       <span className="min-w-0 flex-1">
-        <span className="block text-[15px] font-bold">{t('profile.status')}</span>
+        <span className="block text-[15px] font-bold">{t('common.status')}</span>
         <span className="block truncate text-xs text-muted-foreground">{t('profile.statusSub')}</span>
       </span>
       <div className={cn('flex rounded-full bg-muted p-1', busy ? 'opacity-60' : '')}>

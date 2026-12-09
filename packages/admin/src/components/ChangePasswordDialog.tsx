@@ -7,19 +7,27 @@ import { Dialog, DialogHeader } from '@shared/components/ui/dialog';
 import { Button } from '@shared/components/ui/button';
 import { Input } from '@shared/components/ui/input';
 import { auth } from '@shared/services';
+import { useFormState } from '@shared/lib/hooks/useFormState';
+
+interface ChangePasswordForm {
+  current: string;
+  next: string;
+  confirm: string;
+}
+
+const EMPTY_FORM: ChangePasswordForm = { current: '', next: '', confirm: '' };
 
 export function ChangePasswordDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
   const { t } = useTranslation();
-  const [current, setCurrent] = useState('');
-  const [next, setNext] = useState('');
-  const [confirm, setConfirm] = useState('');
+  const form = useFormState<ChangePasswordForm>(EMPTY_FORM);
+  const { values } = form;
+  const { current, next, confirm } = values;
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
     if (!open) return;
-    setCurrent('');
-    setNext('');
-    setConfirm('');
+    form.reset(EMPTY_FORM);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open]);
 
   const canSubmit = current.length > 0 && next.length >= PASSWORD_MIN_LENGTH && confirm.length > 0;
@@ -44,15 +52,15 @@ export function ChangePasswordDialog({ open, onClose }: { open: boolean; onClose
       <div className="flex flex-col gap-3 pt-1">
         <div>
           <label className="mb-1 block text-xs font-medium text-foreground">{t('changePwd.current')}</label>
-          <Input type="password" autoFocus value={current} onChange={(e) => setCurrent(e.target.value)} placeholder={t('changePwd.currentPlaceholder')} maxLength={256} className="h-9 text-xs rounded-[4px]" />
+          <Input type="password" autoFocus {...form.bind('current')} placeholder={t('changePwd.currentPlaceholder')} maxLength={256} className="h-9 text-xs rounded-[4px]" />
         </div>
         <div>
           <label className="mb-1 block text-xs font-medium text-foreground">{t('changePwd.new')}</label>
-          <Input type="password" value={next} onChange={(e) => setNext(e.target.value)} placeholder={t('changePwd.newPlaceholder')} maxLength={256} className="h-9 text-xs rounded-[4px]" />
+          <Input type="password" {...form.bind('next')} placeholder={t('changePwd.newPlaceholder')} maxLength={256} className="h-9 text-xs rounded-[4px]" />
         </div>
         <div>
           <label className="mb-1 block text-xs font-medium text-foreground">{t('changePwd.confirm')}</label>
-          <Input type="password" value={confirm} onChange={(e) => setConfirm(e.target.value)} placeholder={t('changePwd.confirmPlaceholder')} maxLength={256} onKeyDown={(e) => { if (e.key === 'Enter') submit(); }} className="h-9 text-xs rounded-[4px]" />
+          <Input type="password" {...form.bind('confirm')} placeholder={t('changePwd.confirmPlaceholder')} maxLength={256} onKeyDown={(e) => { if (e.key === 'Enter') submit(); }} className="h-9 text-xs rounded-[4px]" />
         </div>
       </div>
       <div className="mt-5 pt-3.5 border-t border-border/70 flex items-center justify-end gap-2.5">

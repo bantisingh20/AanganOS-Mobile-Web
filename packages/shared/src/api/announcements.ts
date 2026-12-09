@@ -25,7 +25,6 @@ export interface AnnouncementListFilters {
 
 export interface CreateAnnouncementBody {
   communityId?: string;
-  organizationId?: string;
   title: string;
   body: string;
   category: string;

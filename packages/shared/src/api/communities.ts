@@ -15,7 +15,6 @@ export interface Community {
 
 export interface CommunityListFilters {
   communityType?: string;
-  organizationId?: string;
 }
 
 export class CommunitiesClient {
@@ -25,7 +24,6 @@ export class CommunitiesClient {
     const qs = buildQuery({
       ...listQueryParams(query),
       communityType: filters.communityType,
-      organizationId: filters.organizationId,
     });
     if (options?.forceRefresh) {
       cacheInvalidate('communit');

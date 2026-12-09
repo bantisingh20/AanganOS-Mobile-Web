@@ -171,7 +171,7 @@ export function MenuManagementPage() {
 
   const activeBadge = (m: MenuItem) => (
     <Badge tone={m.isActive ? 'success' : 'muted'} className="text-[9px] px-1 py-0 rounded">
-      {m.isActive ? t('menuMgmt.active') : t('menuMgmt.inactive')}
+      {m.isActive ? t('common.active') : t('common.inactive')}
     </Badge>
   );
 
@@ -188,10 +188,10 @@ export function MenuManagementPage() {
 
   const rowActions = (m: MenuItem) => (
     <div className="flex items-center justify-end gap-1">
-      <button type="button" onClick={() => setEditing(m)} title={t('menuMgmt.edit')} className={cn('flex items-center justify-center border border-border/80 text-muted-foreground hover:text-primary hover:border-primary/50 transition-colors', actionSize)}>
+      <button type="button" onClick={() => setEditing(m)} title={t('common.edit')} className={cn('flex items-center justify-center border border-border/80 text-muted-foreground hover:text-primary hover:border-primary/50 transition-colors', actionSize)}>
         <Pencil className={actionIcon} />
       </button>
-      <button type="button" onClick={() => setConfirmDelete(m)} title={t('menuMgmt.delete')} className={cn('flex items-center justify-center border border-rose-300 text-rose-600 hover:bg-rose-50 dark:border-rose-800 dark:hover:bg-rose-950/40 transition-colors', actionSize)}>
+      <button type="button" onClick={() => setConfirmDelete(m)} title={t('common.delete')} className={cn('flex items-center justify-center border border-rose-300 text-rose-600 hover:bg-rose-50 dark:border-rose-800 dark:hover:bg-rose-950/40 transition-colors', actionSize)}>
         <Trash2 className={actionIcon} />
       </button>
     </div>
@@ -204,7 +204,7 @@ export function MenuManagementPage() {
           key={s} type="button" onClick={() => setSurface(s)}
           className={cn('font-medium transition-colors', layout === 'sheet' ? 'h-9 flex-1 rounded-md px-2 text-sm' : 'h-6.5 rounded-[3px] px-2 text-[11px]', surface === s ? 'bg-primary text-primary-foreground shadow-xs' : 'text-muted-foreground hover:text-foreground')}
         >
-          {s === 'all' ? t('menuMgmt.surfaceAll', 'All') : s}
+          {s === 'all' ? t('common.all', 'All') : s}
         </button>
       ))}
     </div>
@@ -283,7 +283,7 @@ export function MenuManagementPage() {
                 <TH className="w-36 py-1.5 px-2 text-[10.5px] font-semibold">{t('menuMgmt.colRoute')}</TH>
                 <TH className="w-36 py-1.5 px-2 text-[10.5px] font-semibold">{t('menuMgmt.colPermission')}</TH>
                 <TH className="w-14 py-1.5 px-2 text-center text-[10.5px] font-semibold">{t('menuMgmt.colSort')}</TH>
-                <TH className="w-20 py-1.5 px-2 text-[10.5px] font-semibold">{t('menuMgmt.colActive')}</TH>
+                <TH className="w-20 py-1.5 px-2 text-[10.5px] font-semibold">{t('common.active')}</TH>
                 <TH className="w-18 py-1.5 px-2 text-center text-[10.5px] font-semibold">{t('menuMgmt.colOrder')}</TH>
                 <TH className="w-16 py-1.5 px-2 text-right text-[10.5px] font-semibold">{t('common.actions')}</TH>
               </TR>
@@ -320,7 +320,7 @@ export function MenuManagementPage() {
 
       <MenuItemFormDrawer open={creating} parentOptions={parentOptions} onClose={() => setCreating(false)} onSaved={() => { setCreating(false); reload(); }} />
       <MenuItemFormDrawer open={!!editing} item={editing} parentOptions={parentOptions.filter((o) => o.value !== editing?.id)} onClose={() => setEditing(null)} onSaved={() => { setEditing(null); reload(); }} />
-      <ConfirmDialog open={!!confirmDelete} tone="danger" title={t('menuMgmt.delete')} description={confirmDelete ? t('menuMgmt.deleteConfirm', { label: confirmDelete.label }) : ''} confirmLabel={t('menuMgmt.delete')} cancelLabel={t('common.cancel')} busy={confirmBusy} onConfirm={doDelete} onClose={() => setConfirmDelete(null)} />
+      <ConfirmDialog open={!!confirmDelete} tone="danger" title={t('common.delete')} description={confirmDelete ? t('menuMgmt.deleteConfirm', { label: confirmDelete.label }) : ''} confirmLabel={t('common.delete')} cancelLabel={t('common.cancel')} busy={confirmBusy} onConfirm={doDelete} onClose={() => setConfirmDelete(null)} />
     </PageShell>
   );
 }

@@ -22,7 +22,7 @@ import { useListState } from '@shared/lib/hooks/useListState';
 import { tryToast } from '@shared/lib/withToast';
 import { EMPTY } from '@shared/lib/format';
 import { statusTone } from '@shared/lib/statusTone';
-import { fetchOrgPage, makeCommunityFetch, resolveCommunityLabel, resolveOrgLabel } from '@shared/lib/entityFetchers';
+import { fetchCommunityPage, resolveCommunityLabel } from '@shared/lib/entityFetchers';
 import { cn } from '@shared/lib/utils';
 import { unitLabel } from '@shared/lib/unitLabel';
 
@@ -37,7 +37,6 @@ export function UnitsPage() {
   const list = useListState();
   const { search, page, pageSize, reloadKey, reload, resetPage } = list;
   const [statusFilter, setStatusFilter] = useState('all');
-  const [filterOrgId, setFilterOrgId] = useState<string | null>(null);
   const [filterCommunityId, setFilterCommunityId] = useState<string | null>(null);
   const [creating, setCreating] = useState(false);
   const [bulk, setBulk] = useState(false);
@@ -52,21 +51,17 @@ export function UnitsPage() {
   const labelOf = (opts: Option[], code: string | null | undefined) => opts.find((o) => o.value === code)?.label ?? code ?? EMPTY;
 
   const effectiveCommunityId = communityId ?? filterCommunityId ?? scope.scopedCommunityId ?? undefined;
-  const effectiveOrgId = !effectiveCommunityId
-    ? (scope.showOrgFilter ? filterOrgId ?? undefined : scope.organizationId ?? undefined)
-    : undefined;
 
   const query = useAsync(
     (signal) => units.list(
       { search: search.trim() || undefined, page, pageSize },
       {
         ...(effectiveCommunityId ? { communityId: effectiveCommunityId } : {}),
-        ...(effectiveOrgId ? { organizationId: effectiveOrgId } : {}),
         ...(statusFilter !== 'all' ? { unitStatus: statusFilter } : {}),
       },
       { signal },
     ).catch(() => null),
-    [search, statusFilter, effectiveCommunityId, effectiveOrgId, page, pageSize, reloadKey],
+    [search, statusFilter, effectiveCommunityId, page, pageSize, reloadKey],
   );
 
   const items = useMemo(() => query.data?.items ?? [], [query.data]);
@@ -87,34 +82,21 @@ export function UnitsPage() {
   const actionSize = compact ? 'h-9 w-9 rounded-lg' : 'h-6 w-6 rounded-[3px]';
   const iconSize = compact ? 'h-4 w-4' : 'h-3 w-3';
 
-  const showOrgFilter = !communityId && scope.showOrgFilter;
   const showCommunityFilter = !communityId && scope.showCommunityFilter;
-  const activeFilters = (showOrgFilter && filterOrgId ? 1 : 0)
-    + (showCommunityFilter && filterCommunityId ? 1 : 0)
+  const activeFilters = (showCommunityFilter && filterCommunityId ? 1 : 0)
     + (statusFilter !== 'all' ? 1 : 0);
-  const resetFilters = () => { setFilterOrgId(null); setFilterCommunityId(null); setStatusFilter('all'); resetPage(); };
+  const resetFilters = () => { setFilterCommunityId(null); setStatusFilter('all'); resetPage(); };
 
   const renderFilters = (layout: FilterLayout) => (
     <>
-      {showOrgFilter && (
-        <EntitySelect
-          className={filterEntityClass(layout, 'w-36')}
-          value={filterOrgId}
-          onChange={(v) => { setFilterOrgId(v); setFilterCommunityId(null); resetPage(); }}
-          fetchPage={fetchOrgPage}
-          resolveLabel={resolveOrgLabel}
-          placeholder={t('units.filterOrg')}
-        />
-      )}
-
       {showCommunityFilter && (
         <EntitySelect
           className={filterEntityClass(layout, 'w-36')}
           value={filterCommunityId}
           onChange={(v) => { setFilterCommunityId(v); resetPage(); }}
-          fetchPage={makeCommunityFetch(filterOrgId ?? scope.organizationId ?? undefined)}
+          fetchPage={fetchCommunityPage}
           resolveLabel={resolveCommunityLabel}
-          placeholder={t('units.filterCommunity')}
+          placeholder={t('common.allCommunities')}
         />
       )}
 
@@ -123,7 +105,7 @@ export function UnitsPage() {
           <SelectValue />
         </SelectTrigger>
         <SelectContent>
-          <SelectItem value="all">{t('units.allStatuses')}</SelectItem>
+          <SelectItem value="all">{t('common.allStatuses')}</SelectItem>
           {statusOptions.map((o) => (
             <SelectItem key={o.value} value={o.value}>{o.label}</SelectItem>
           ))}
@@ -259,11 +241,11 @@ export function UnitsPage() {
               <TR className="border-b border-border bg-muted/40">
                 <TH className="w-10 py-1.5 px-2 text-center text-[10.5px] font-semibold">#</TH>
                 <TH className="py-1.5 px-2 text-[10.5px] font-semibold">{t('units.colUnit')}</TH>
-                {showCommunityCol && <TH className="py-1.5 px-2 text-[10.5px] font-semibold">{t('units.colCommunity')}</TH>}
-                <TH className="py-1.5 px-2 text-[10.5px] font-semibold">{t('units.colCategory')}</TH>
-                <TH className="py-1.5 px-2 text-[10.5px] font-semibold">{t('units.colFloor')}</TH>
+                {showCommunityCol && <TH className="py-1.5 px-2 text-[10.5px] font-semibold">{t('common.community')}</TH>}
+                <TH className="py-1.5 px-2 text-[10.5px] font-semibold">{t('common.category')}</TH>
+                <TH className="py-1.5 px-2 text-[10.5px] font-semibold">{t('common.floor')}</TH>
                 <TH className="py-1.5 px-2 text-[10.5px] font-semibold">{t('units.colConfig')}</TH>
-                <TH className="py-1.5 px-2 text-[10.5px] font-semibold">{t('units.colStatus')}</TH>
+                <TH className="py-1.5 px-2 text-[10.5px] font-semibold">{t('common.status')}</TH>
                 <TH className="w-16 py-1.5 px-2 text-right text-[10.5px] font-semibold">{t('common.actions')}</TH>
               </TR>
             </THead>
@@ -310,7 +292,6 @@ export function UnitsPage() {
         typeOptions={typeOptions}
         statusOptions={statusOptions}
         {...(effectiveCommunityId ? { presetCommunityId: effectiveCommunityId } : {})}
-        {...(filterOrgId ? { presetOrgId: filterOrgId } : {})}
         onClose={() => setBulk(false)}
         onSaved={() => { setBulk(false); reload(); }}
       />

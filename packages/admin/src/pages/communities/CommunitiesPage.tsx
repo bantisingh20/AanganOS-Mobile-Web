@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
-import { useNavigate, useSearchParams } from 'react-router-dom';
-import { Building, Plus, Pencil, Trash2, Home, X } from 'lucide-react';
+import { useNavigate } from 'react-router-dom';
+import { useScope } from '@shared/lib/hooks/useScope';
+import { Building, Plus, Pencil, Trash2, Home } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { Button } from '@shared/components/ui/button';
 import { Badge } from '@shared/components/ui/badge';
@@ -22,8 +23,8 @@ export function CommunitiesPage() {
   const { t } = useTranslation();
   const navigate = useNavigate();
   const compact = useIsCompact();
-  const [searchParams, setSearchParams] = useSearchParams();
-  const orgFilter = searchParams.get('organizationId') ?? undefined;
+  // Wings of the session society (admin header).
+  const sessionOrgId = useScope().organizationId;
 
   const list = useListState();
   const { search, page, pageSize, reloadKey, reload } = list;
@@ -35,10 +36,10 @@ export function CommunitiesPage() {
   const query = useAsync(
     (signal) => communities.list(
       { search: search.trim() || undefined, page, pageSize },
-      { ...(orgFilter ? { organizationId: orgFilter } : {}) },
+      {},
       { signal },
     ).catch(() => null),
-    [search, orgFilter, page, pageSize, reloadKey],
+    [search, sessionOrgId, page, pageSize, reloadKey],
   );
 
   const items = useMemo(() => query.data?.items ?? [], [query.data]);
@@ -98,7 +99,7 @@ export function CommunitiesPage() {
   const activeBadge = (
     <Badge tone="success" className="text-[10px] px-1.5 py-0 rounded shrink-0">
       <span className="h-1 w-1 rounded-full bg-emerald-500 mr-1" />
-      {t('communities.active')}
+      {t('common.active')}
     </Badge>
   );
 
@@ -119,21 +120,6 @@ export function CommunitiesPage() {
         </Button>
       )}
     >
-      {/* Scoped Organization Filter Alert if active */}
-      {orgFilter && (
-        <div className="flex items-center justify-between gap-2 rounded-md border border-primary/20 bg-primary/5 px-2.5 py-1 text-[11px]">
-          <span className="font-medium text-foreground">{t('communities.filteredByOrg')}</span>
-          <button
-            type="button"
-            onClick={() => setSearchParams({})}
-            className={cn('flex items-center gap-1 font-semibold text-primary hover:underline text-[11px]', compact && 'min-h-9')}
-          >
-            <X className="h-3 w-3" />
-            {t('communities.clearFilter')}
-          </button>
-        </div>
-      )}
-
       <FilterBar
         search={{ value: search, onChange: list.setSearch, placeholder: t('communities.searchPlaceholder') }}
         trailing={(
@@ -190,8 +176,8 @@ export function CommunitiesPage() {
               <TR className="border-b border-border bg-muted/40">
                 <TH className="w-10 py-1.5 px-2 text-center text-[10.5px] font-semibold">#</TH>
                 <TH className="py-1.5 px-2 text-[10.5px] font-semibold">{t('communities.colName')}</TH>
-                <TH className="py-1.5 px-2 text-[10.5px] font-semibold">{t('communities.colOrganization')}</TH>
-                <TH className="py-1.5 px-2 text-[10.5px] font-semibold">{t('communities.colStatus')}</TH>
+                <TH className="py-1.5 px-2 text-[10.5px] font-semibold">{t('common.organization')}</TH>
+                <TH className="py-1.5 px-2 text-[10.5px] font-semibold">{t('common.status')}</TH>
                 <TH className="py-1.5 px-2 text-[10.5px] font-semibold">{t('communities.colUnits')}</TH>
                 <TH className="w-16 py-1.5 px-2 text-right text-[10.5px] font-semibold">{t('common.actions')}</TH>
               </TR>
@@ -228,7 +214,7 @@ export function CommunitiesPage() {
         open={creating}
         onClose={() => setCreating(false)}
         onSaved={() => { setCreating(false); reload(); }}
-        {...(orgFilter ? { presetOrgId: orgFilter } : {})}
+        {...(sessionOrgId ? { presetOrgId: sessionOrgId } : {})}
       />
 
       <CommunityFormDialog

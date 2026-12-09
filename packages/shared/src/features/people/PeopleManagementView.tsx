@@ -73,7 +73,6 @@ function PeopleManagement({ onBack, initialStatusTab = 'all', allowedTabs = PEOP
   const list = useListState(isMobile ? 25 : 10);
   const { search, page, pageSize, reloadKey, reload } = list;
   const [roleFilter, setRoleFilter] = useState<string>('all');
-  const [filterOrgId, setFilterOrgId] = useState<string | null>(scope.organizationId ?? null);
   const [filterCommunityId, setFilterCommunityId] = useState<string | null>(scope.scopedCommunityId ?? null);
   const [creating, setCreating] = useState(false);
   const [editing, setEditing] = useState<Resident | null>(null);
@@ -82,7 +81,6 @@ function PeopleManagement({ onBack, initialStatusTab = 'all', allowedTabs = PEOP
   const [togglingId, setTogglingId] = useState<string | null>(null);
   const [statusMap, setStatusMap] = useState<Record<string, UserStatus>>({});
 
-  const effectiveOrgId = filterOrgId || (scope.organizationId ?? undefined);
   const effectiveCommunityId = filterCommunityId || (scope.scopedCommunityId ?? undefined);
 
   const rolesQuery = useAsync(() => rolesApi.all().catch(() => null), [reloadKey]);
@@ -98,19 +96,18 @@ function PeopleManagement({ onBack, initialStatusTab = 'all', allowedTabs = PEOP
           ...(isRoleResident ? { residentType: 'owner' } : isRoleSecurity ? { residentType: 'security' } : {}),
           ...(status !== 'all' ? { verificationStatus: status } : {}),
           ...(effectiveCommunityId ? { communityId: effectiveCommunityId } : {}),
-          ...(effectiveOrgId ? { organizationId: effectiveOrgId } : {}),
         },
         { signal },
       );
     },
-    [search, roleFilter, status, effectiveCommunityId, effectiveOrgId, page, pageSize, reloadKey],
+    [search, roleFilter, status, effectiveCommunityId, page, pageSize, reloadKey],
   );
 
   const total = query.data?.totalCount ?? 0;
   const items = useMemo(() => {
     const raw = query.data?.items ?? [];
     if (roleFilter !== 'all' && roleFilter !== 'resident' && roleFilter !== 'security') {
-      return raw.filter((r) => (r.roleName ?? '').toLowerCase() === roleFilter.toLowerCase());
+      return raw.filter((r) => (r.roles?.[0] ?? '').toLowerCase() === roleFilter.toLowerCase()); // role code
     }
     return raw;
   }, [query.data?.items, roleFilter]);
@@ -146,10 +143,10 @@ function PeopleManagement({ onBack, initialStatusTab = 'all', allowedTabs = PEOP
   };
 
   const kycLabel = (v: string) =>
-    v === 'verified' ? t('residents.verified', 'Verified')
-      : v === 'rejected' ? t('residents.rejected', 'Rejected')
-      : v === 'draft' ? t('residents.draft', 'Draft')
-      : t('residents.pending', 'Pending');
+    v === 'verified' ? t('common.verified', 'Verified')
+      : v === 'rejected' ? t('common.rejected', 'Rejected')
+      : v === 'draft' ? t('common.draft', 'Draft')
+      : t('common.pending', 'Pending');
   const kycBadge = (r: Resident) => (
     <Badge tone={statusTone(r.verificationStatus)} className="shrink-0 rounded-[3px] px-1.5 py-0 text-[10px]">
       <span className="mr-1 h-1 w-1 rounded-full bg-current opacity-70" />{kycLabel(r.verificationStatus)}
@@ -161,12 +158,12 @@ function PeopleManagement({ onBack, initialStatusTab = 'all', allowedTabs = PEOP
       <button type="button" disabled={approvingId === r.id} onClick={() => approve(r)}
         className={cn('flex items-center gap-1 rounded-[3px] bg-emerald-600 font-medium text-white transition-colors hover:bg-emerald-700 disabled:opacity-50',
           compact ? 'h-9 rounded-lg px-3 text-sm' : 'h-6 px-2 text-[10.5px]')}>
-        <Check className={compact ? 'h-4 w-4' : 'h-3 w-3'} />{t('residents.approve', 'Approve')}
+        <Check className={compact ? 'h-4 w-4' : 'h-3 w-3'} />{t('common.approve', 'Approve')}
       </button>
       <button type="button" onClick={() => setRejecting(r)}
         className={cn('flex items-center gap-1 rounded-[3px] border border-rose-300 font-medium text-rose-600 transition-colors hover:bg-rose-50 dark:border-rose-800 dark:hover:bg-rose-950/40',
           compact ? 'h-9 rounded-lg px-3 text-sm' : 'h-6 px-2 text-[10.5px]')}>
-        <X className={compact ? 'h-4 w-4' : 'h-3 w-3'} />{t('residents.reject', 'Reject')}
+        <X className={compact ? 'h-4 w-4' : 'h-3 w-3'} />{t('common.reject', 'Reject')}
       </button>
     </div>
   );
@@ -209,9 +206,7 @@ function PeopleManagement({ onBack, initialStatusTab = 'all', allowedTabs = PEOP
     <>
       <CommonEntitySelector
         level={3}
-        selectedOrgId={effectiveOrgId}
         selectedCommunityId={effectiveCommunityId}
-        onOrgChange={(org) => { setFilterOrgId(org); list.resetPage(); }}
         onCommunityChange={(comm) => { setFilterCommunityId(comm); list.resetPage(); }}
         showLabels={layout === 'sheet'}
         size={layout === 'sheet' ? 'default' : 'sm'}
@@ -223,7 +218,7 @@ function PeopleManagement({ onBack, initialStatusTab = 'all', allowedTabs = PEOP
           <SelectItem value="all">All Roles</SelectItem>
           <SelectItem value="resident">Resident / Owner</SelectItem>
           <SelectItem value="security">Security</SelectItem>
-          {(rolesQuery.data?.items ?? []).map((r) => <SelectItem key={r.id} value={r.name}>{r.name}</SelectItem>)}
+          {(rolesQuery.data?.items ?? []).map((r) => <SelectItem key={r.id} value={r.code}>{r.name}</SelectItem>)}
         </SelectContent>
       </Select>
     </>
@@ -292,10 +287,10 @@ function PeopleManagement({ onBack, initialStatusTab = 'all', allowedTabs = PEOP
           <Table>
             <THead>
               <TR>
-                <TH className="px-3 py-2 text-xs">{t('users.colName', 'Person')}</TH>
+                <TH className="px-3 py-2 text-xs">{t('common.name', 'Person')}</TH>
                 <TH className="px-3 py-2 text-xs">{t('users.colContact', 'Contact')}</TH>
-                <TH className="px-3 py-2 text-xs">{t('users.colRole', 'Role')}</TH>
-                <TH className="px-3 py-2 text-xs">{t('users.wingTower', 'Wing / Society')}</TH>
+                <TH className="px-3 py-2 text-xs">{t('common.role', 'Role')}</TH>
+                <TH className="px-3 py-2 text-xs">{t('common.community', 'Wing / Society')}</TH>
                 <TH className="px-3 py-2 text-xs">{t('residents.colKyc', 'KYC Status')}</TH>
                 <TH className="px-3 py-2 text-xs">{t('users.colStatus', 'Status')}</TH>
                 <TH className="px-3 py-2 text-right text-xs">{t('common.actions')}</TH>
@@ -383,7 +378,7 @@ function RejectKycDialog({ resident, onClose, onDone }: { resident: Resident | n
       </div>
       <div className="mt-5 flex items-center justify-end gap-2.5 border-t border-border/70 pt-3.5">
         <Button type="button" variant="outline" onClick={onClose} className="h-9 rounded-md border-border/80 px-4 text-xs font-medium">{t('common.cancel')}</Button>
-        <Button type="button" onClick={submit} disabled={busy || !reason.trim()} className="h-9 rounded-md bg-rose-600 px-4 text-xs font-medium text-white hover:bg-rose-700">{t('residents.reject', 'Reject')}</Button>
+        <Button type="button" onClick={submit} disabled={busy || !reason.trim()} className="h-9 rounded-md bg-rose-600 px-4 text-xs font-medium text-white hover:bg-rose-700">{t('common.reject', 'Reject')}</Button>
       </div>
     </Dialog>
   );

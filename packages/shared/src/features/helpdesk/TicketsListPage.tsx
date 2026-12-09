@@ -21,7 +21,7 @@ import { useScope } from '@shared/lib/hooks/useScope';
 import { useListState } from '@shared/lib/hooks/useListState';
 import { statusTone, priorityDotClass } from '@shared/lib/statusTone';
 import { EMPTY, formatDate } from '@shared/lib/format';
-import { fetchOrgPage, makeCommunityFetch, resolveOrgLabel, resolveCommunityLabel } from '@shared/lib/entityFetchers';
+import { fetchCommunityPage, resolveCommunityLabel } from '@shared/lib/entityFetchers';
 import { tryToast } from '@shared/lib/withToast';
 
 export interface StatusOption { value: string; label: string }
@@ -60,7 +60,6 @@ function TicketsList({ title, submitPath = '/helpdesk/new', detailsPathPrefix = 
   const scope = useScope();
   const access = {
     canChangeStatus: perm.canEdit,
-    showOrgFilter: scope.showOrgFilter,
     showCommunityFilter: scope.showCommunityFilter,
     showCommunityColumn: !scope.scopedCommunityId && scope.canViewCommunity,
     scopedCommunityId: scope.scopedCommunityId ?? undefined,
@@ -72,7 +71,6 @@ function TicketsList({ title, submitPath = '/helpdesk/new', detailsPathPrefix = 
 
   const list = useListState();
   const { search, page, pageSize, reloadKey, reload } = list;
-  const [filterOrgId, setFilterOrgId] = useState<string | null>(null);
   const [filterCommunityId, setFilterCommunityId] = useState<string | null>(null);
   const [filterStatus, setFilterStatus] = useState<string>('all');
   const [filterCategory, setFilterCategory] = useState<string>('all');
@@ -113,9 +111,9 @@ function TicketsList({ title, submitPath = '/helpdesk/new', detailsPathPrefix = 
   );
   const total = query.data?.totalCount ?? 0;
 
-  const activeFilters = [filterOrgId, filterCommunityId].filter(Boolean).length
+  const activeFilters = [filterCommunityId].filter(Boolean).length
     + (filterStatus !== 'all' ? 1 : 0) + (filterCategory !== 'all' ? 1 : 0);
-  const resetFilters = () => { setFilterOrgId(null); setFilterCommunityId(null); setFilterStatus('all'); setFilterCategory('all'); list.resetPage(); };
+  const resetFilters = () => { setFilterCommunityId(null); setFilterStatus('all'); setFilterCategory('all'); list.resetPage(); };
 
   const changeStatus = async (ticketId: string, toStatus: string) => {
     setUpdatingId(ticketId);
@@ -155,15 +153,10 @@ function TicketsList({ title, submitPath = '/helpdesk/new', detailsPathPrefix = 
 
   const renderFilters = (layout: FilterLayout) => (
     <>
-      {access.showOrgFilter && (
-        <EntitySelect className={filterEntityClass(layout, 'w-36')} value={filterOrgId}
-          onChange={(v) => { setFilterOrgId(v); setFilterCommunityId(null); list.resetPage(); }} fetchPage={fetchOrgPage}
-          resolveLabel={resolveOrgLabel} placeholder={t('tickets.filterOrg', 'All societies')} />
-      )}
       {access.showCommunityFilter && (
         <EntitySelect className={filterEntityClass(layout, 'w-36')} value={filterCommunityId}
-          onChange={(v) => { setFilterCommunityId(v); list.resetPage(); }} fetchPage={makeCommunityFetch(filterOrgId)}
-          resolveLabel={resolveCommunityLabel} placeholder={t('tickets.filterCommunity', 'All communities')} />
+          onChange={(v) => { setFilterCommunityId(v); list.resetPage(); }} fetchPage={fetchCommunityPage}
+          resolveLabel={resolveCommunityLabel} placeholder={t('common.allCommunities', 'All communities')} />
       )}
       <Select value={filterCategory} onValueChange={(v) => { setFilterCategory(v); list.resetPage(); }}>
         <SelectTrigger className={filterControlClass(layout, 'w-32')}><SelectValue /></SelectTrigger>
@@ -171,7 +164,7 @@ function TicketsList({ title, submitPath = '/helpdesk/new', detailsPathPrefix = 
       </Select>
       <Select value={filterStatus} onValueChange={(v) => { setFilterStatus(v); list.resetPage(); }}>
         <SelectTrigger className={filterControlClass(layout, 'w-32')}><SelectValue /></SelectTrigger>
-        <SelectContent><SelectItem value="all">{t('tickets.allStatuses', 'All Statuses')}</SelectItem>{statusOptions.map((o) => (<SelectItem key={o.value} value={o.value} className="text-xs">{o.label}</SelectItem>))}</SelectContent>
+        <SelectContent><SelectItem value="all">{t('common.allStatuses', 'All Statuses')}</SelectItem>{statusOptions.map((o) => (<SelectItem key={o.value} value={o.value} className="text-xs">{o.label}</SelectItem>))}</SelectContent>
       </Select>
     </>
   );
@@ -240,10 +233,10 @@ function TicketsList({ title, submitPath = '/helpdesk/new', detailsPathPrefix = 
               <TR className="border-b border-border bg-muted/40">
                 <TH className="w-10 px-2 py-1.5 text-center text-[10.5px] font-semibold">#</TH>
                 <TH className="px-2 py-1.5 text-[10.5px] font-semibold">{t('tickets.colTicket', 'Ticket')}</TH>
-                {access.showCommunityColumn && <TH className="w-36 px-2 py-1.5 text-[10.5px] font-semibold">{t('tickets.colCommunity', 'Community')}</TH>}
-                <TH className="w-28 px-2 py-1.5 text-[10.5px] font-semibold">{t('tickets.colCategory', 'Category')}</TH>
-                <TH className="w-24 px-2 py-1.5 text-[10.5px] font-semibold">{t('tickets.colPriority', 'Priority')}</TH>
-                <TH className="w-28 px-2 py-1.5 text-[10.5px] font-semibold">{t('tickets.colStatus', 'Status')}</TH>
+                {access.showCommunityColumn && <TH className="w-36 px-2 py-1.5 text-[10.5px] font-semibold">{t('common.community', 'Community')}</TH>}
+                <TH className="w-28 px-2 py-1.5 text-[10.5px] font-semibold">{t('common.category', 'Category')}</TH>
+                <TH className="w-24 px-2 py-1.5 text-[10.5px] font-semibold">{t('common.priority', 'Priority')}</TH>
+                <TH className="w-28 px-2 py-1.5 text-[10.5px] font-semibold">{t('common.status', 'Status')}</TH>
                 <TH className="w-24 px-2 py-1.5 text-right text-[10.5px] font-semibold">{t('tickets.colCreated', 'Created')}</TH>
               </TR>
             </THead>

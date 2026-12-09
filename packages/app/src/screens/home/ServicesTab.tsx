@@ -32,7 +32,7 @@ export function ServicesTab({ unreadCount = 0, onNotifications }: { unreadCount?
 
   return (
     <div className="flex min-h-0 flex-1 flex-col overflow-y-auto bg-background">
-      <TopBar title={t('services.title')} subtitle={t('services.subtitle')} notificationCount={unreadCount} {...(onNotifications ? { onNotifications } : {})} />
+      <TopBar title={t('common.tabServices')} subtitle={t('services.subtitle')} notificationCount={unreadCount} {...(onNotifications ? { onNotifications } : {})} />
       <div className="flex flex-col gap-6 px-4 py-5">
         {loading && visibleGroups.length === 0 ? (
           <p className="py-10 text-center text-sm text-muted-foreground">{t('common.loading')}</p>

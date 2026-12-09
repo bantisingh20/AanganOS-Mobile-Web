@@ -16,8 +16,11 @@ export interface LoginUser {
   communityName: string | null;
   organizationId: string | null;
   organizationName: string | null;
+  /** Role CODES (stable keys) — use these in checks. */
   roles: string[];
   permissions: string[];
+  /** The role's display name — show this in the UI. */
+  roleName?: string | null;
 }
 
 export interface LoginResponse {

@@ -5,8 +5,7 @@ import { Badge } from '@shared/components/ui/badge';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@shared/components/ui/select';
 import { Table, THead, TBody, TR, TH, TD } from '@shared/components/ui/table';
 import { RefreshButton } from '@shared/components/ui/refresh-button';
-import { EntitySelect } from '@shared/components/form/EntitySelect';
-import { PageShell, FilterBar, DataList, filterControlClass, filterEntityClass, type FilterLayout } from '@shared/components/layout';
+import { PageShell, FilterBar, DataList, filterControlClass, type FilterLayout } from '@shared/components/layout';
 import { gate, masterData } from '@shared/services';
 import type { MasterDataEntry } from '@shared/api/masterData';
 import { useAsync } from '@shared/lib/hooks/useAsync';
@@ -14,7 +13,6 @@ import { useScope } from '@shared/lib/hooks/useScope';
 import { useIsCompact } from '@shared/lib/hooks/useMediaQuery';
 import { cn } from '@shared/lib/utils';
 import { EMPTY } from '@shared/lib/format';
-import { fetchOrgPage, resolveOrgLabel } from '@shared/lib/entityFetchers';
 import { statusTone } from '@shared/lib/statusTone';
 import { useListState } from '@shared/lib/hooks/useListState';
 
@@ -23,7 +21,6 @@ export function VisitorsPage() {
   const scope = useScope();
   const compact = useIsCompact();
   const { search, setSearch, page, setPage, pageSize, setPageSize, reloadKey, reload, resetPage } = useListState();
-  const [filterOrgId, setFilterOrgId] = useState<string | null>(null);
   const [filterStatus, setFilterStatus] = useState<string>('all');
 
   const statusesQuery = useAsync((signal) => masterData.list('Visitor_Status', null, { signal }).catch(() => [] as MasterDataEntry[]), []);
@@ -39,31 +36,25 @@ export function VisitorsPage() {
       { search: search.trim() || undefined, page, pageSize },
       {
         ...(filterStatus !== 'all' ? { status: filterStatus } : {}),
-        ...(filterOrgId ? { organizationId: filterOrgId } : {}),
       },
       { signal },
     ).catch(() => null),
-    [search, filterStatus, filterOrgId, page, pageSize, reloadKey],
+    [search, filterStatus, page, pageSize, reloadKey],
   );
 
   const items = useMemo(() => query.data?.items ?? [], [query.data]);
   const total = query.data?.totalCount ?? 0;
   const showCommunityCol = !scope.scopedCommunityId && scope.canViewCommunity;
 
-  const activeFilters = (filterOrgId ? 1 : 0) + (filterStatus !== 'all' ? 1 : 0);
-  const resetFilters = () => { setFilterOrgId(null); setFilterStatus('all'); resetPage(); };
+  const activeFilters = filterStatus !== 'all' ? 1 : 0;
+  const resetFilters = () => { setFilterStatus('all'); resetPage(); };
 
   const renderFilters = (layout: FilterLayout) => (
     <>
-      {scope.showOrgFilter && (
-        <EntitySelect className={filterEntityClass(layout, 'w-36')} value={filterOrgId}
-          onChange={(v) => { setFilterOrgId(v); resetPage(); }} fetchPage={fetchOrgPage}
-          resolveLabel={resolveOrgLabel} placeholder={t('visitors.filterOrg')} />
-      )}
       <Select value={filterStatus} onValueChange={(v) => { setFilterStatus(v); resetPage(); }}>
         <SelectTrigger className={filterControlClass(layout, 'w-28')}><SelectValue /></SelectTrigger>
         <SelectContent>
-          <SelectItem value="all">{t('visitors.allStatuses')}</SelectItem>
+          <SelectItem value="all">{t('common.allStatuses')}</SelectItem>
           {statusOptions.map((o) => (<SelectItem key={o.value} value={o.value} className="text-xs">{o.label}</SelectItem>))}
         </SelectContent>
       </Select>
@@ -123,9 +114,9 @@ export function VisitorsPage() {
               <TR className="border-b border-border bg-muted/40">
                 <TH className="w-10 py-1.5 px-2 text-center text-[10.5px] font-semibold">#</TH>
                 <TH className="py-1.5 px-2 text-[10.5px] font-semibold">{t('visitors.colVisitor')}</TH>
-                {showCommunityCol && <TH className="w-36 py-1.5 px-2 text-[10.5px] font-semibold">{t('visitors.colCommunity')}</TH>}
-                <TH className="w-28 py-1.5 px-2 text-[10.5px] font-semibold">{t('visitors.colCategory')}</TH>
-                <TH className="w-24 py-1.5 px-2 text-[10.5px] font-semibold">{t('visitors.colStatus')}</TH>
+                {showCommunityCol && <TH className="w-36 py-1.5 px-2 text-[10.5px] font-semibold">{t('common.community')}</TH>}
+                <TH className="w-28 py-1.5 px-2 text-[10.5px] font-semibold">{t('common.category')}</TH>
+                <TH className="w-24 py-1.5 px-2 text-[10.5px] font-semibold">{t('common.status')}</TH>
                 <TH className="w-36 py-1.5 px-2 text-right text-[10.5px] font-semibold">Whom to Meet</TH>
               </TR>
             </THead>

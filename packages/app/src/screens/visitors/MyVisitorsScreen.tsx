@@ -313,7 +313,7 @@ export function MyVisitorsScreen({ initialTab = 'all' }: { initialTab?: 'all' | 
                         onClick={() => decide(v.id, false)}
                         className="flex items-center gap-1 rounded-xl border border-destructive/30 px-3 py-1.5 text-xs font-bold text-destructive hover:bg-destructive/10 disabled:opacity-50"
                       >
-                        <X className="h-3.5 w-3.5" /> {t('myVisitors.reject')}
+                        <X className="h-3.5 w-3.5" /> {t('common.reject')}
                       </button>
                       <button
                         type="button"
@@ -321,7 +321,7 @@ export function MyVisitorsScreen({ initialTab = 'all' }: { initialTab?: 'all' | 
                         onClick={() => decide(v.id, true)}
                         className="flex items-center gap-1 rounded-xl bg-primary px-3.5 py-1.5 text-xs font-bold text-primary-foreground hover:brightness-105 disabled:opacity-50 shadow-sm"
                       >
-                        <Check className="h-3.5 w-3.5" /> {t('myVisitors.approve')}
+                        <Check className="h-3.5 w-3.5" /> {t('common.approve')}
                       </button>
                     </div>
                   ) : null}

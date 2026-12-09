@@ -44,7 +44,7 @@ interface Kpi {
 export function DashboardPage() {
   const { t } = useTranslation();
   const navigate = useNavigate();
-  const { roles } = useAuth();
+  const { roles, user } = useAuth();
 
   const noticesQuery = useAsync((signal) => announcements.list({ pageSize: 4, sort: '-publishedAtUtc' }, {}, { signal }).catch(() => null), []);
   const activityQuery = useAsync((signal) => notifications.list({ page: 1, pageSize: 6 }, { signal }).catch(() => null), []);
@@ -82,12 +82,12 @@ export function DashboardPage() {
     { labelKey: 'admin.nav.helpdesk', path: '/helpdesk', icon: Wrench },
   ];
 
-  const greetName = roles[0] ?? 'Admin';
+  const greetName = user?.roleName || roles[0] || 'Admin';
 
   return (
     <PageShell
       className="space-y-4 sm:space-y-5"
-      title={`${t('admin.welcome')}, ${greetName}`}
+      title={`${t('common.welcomeBack')}, ${greetName}`}
       subtitle={t('admin.welcomeSub')}
       icon={<LayoutDashboard />}
       actions={(

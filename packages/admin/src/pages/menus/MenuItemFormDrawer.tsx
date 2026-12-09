@@ -10,6 +10,7 @@ import type { MenuItem, MenuItemBody } from '@shared/api/menuItems';
 import { tryToast } from '@shared/lib/withToast';
 import { MenuIconPicker } from '@shared/components/menu/MenuIconPicker';
 import { cn } from '@shared/lib/utils';
+import { useFormState } from '@shared/lib/hooks/useFormState';
 
 export type Option = { value: string; label: string };
 
@@ -29,6 +30,36 @@ const ACTIONS: Option[] = [
 ];
 
 const DEFAULT_ACTIONS = [0, 1, 2, 3, 7];
+
+interface MenuItemForm {
+  key: string;
+  label: string;
+  surface: string;
+  parentId: string;
+  route: string;
+  icon: string;
+  requiresPermission: boolean;
+  actions: number[];
+  resource: string;
+  sortOrder: string;
+  isActive: boolean;
+  showInSidebar: boolean;
+}
+
+const EMPTY_FORM: MenuItemForm = {
+  key: '',
+  label: '',
+  surface: String(SURFACE_COMMON),
+  parentId: '',
+  route: '',
+  icon: '',
+  requiresPermission: false,
+  actions: [],
+  resource: '',
+  sortOrder: '0',
+  isActive: true,
+  showInSidebar: true,
+};
 
 function SearchableSelect({
   label, value, options, placeholder = 'Select…', searchPlaceholder = 'Search parent menu...',
@@ -126,35 +157,29 @@ export function MenuItemFormDrawer({
 }) {
   const { t } = useTranslation();
   const isEdit = !!item;
-  const [key, setKey] = useState('');
-  const [label, setLabel] = useState('');
-  const [surface, setSurface] = useState(String(SURFACE_COMMON));
-  const [parentId, setParentId] = useState('');
-  const [route, setRoute] = useState('');
-  const [icon, setIcon] = useState('');
-  const [requiresPermission, setRequiresPermission] = useState(false);
-  const [actions, setActions] = useState<number[]>([]);
-  const [resource, setResource] = useState('');
-  const [sortOrder, setSortOrder] = useState('0');
-  const [isActive, setIsActive] = useState(true);
-  const [showInSidebar, setShowInSidebar] = useState(true);
+  const form = useFormState<MenuItemForm>(EMPTY_FORM);
+  const { values } = form;
+  const { key, label, surface, parentId, route, icon, requiresPermission, actions, resource, sortOrder, isActive, showInSidebar } = values;
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
     if (!open) return;
-    setKey(item?.key ?? '');
-    setLabel(item?.label ?? '');
-    setSurface(String(item?.surface ?? SURFACE_COMMON));
-    setParentId(item?.parentId ?? '');
-    setRoute(item?.route ?? '');
-    setIcon(item?.icon ?? '');
     const isNew = !item;
-    setRequiresPermission(isNew ? true : (item?.requiredPermissionActions?.length ?? 0) > 0);
-    setActions(isNew ? DEFAULT_ACTIONS : (item?.requiredPermissionActions ?? []));
-    setResource(item?.requiredPermissionResource ?? '');
-    setSortOrder(String(item?.sortOrder ?? 0));
-    setIsActive(item?.isActive ?? true);
-    setShowInSidebar(item?.showInSidebar ?? true);
+    form.reset({
+      key: item?.key ?? '',
+      label: item?.label ?? '',
+      surface: String(item?.surface ?? SURFACE_COMMON),
+      parentId: item?.parentId ?? '',
+      route: item?.route ?? '',
+      icon: item?.icon ?? '',
+      requiresPermission: isNew ? true : (item?.requiredPermissionActions?.length ?? 0) > 0,
+      actions: isNew ? DEFAULT_ACTIONS : (item?.requiredPermissionActions ?? []),
+      resource: item?.requiredPermissionResource ?? '',
+      sortOrder: String(item?.sortOrder ?? 0),
+      isActive: item?.isActive ?? true,
+      showInSidebar: item?.showInSidebar ?? true,
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, item]);
 
   const sortNum = Number.parseInt(sortOrder, 10);
@@ -162,7 +187,7 @@ export function MenuItemFormDrawer({
   const canSubmit = !!label.trim() && sortValid && (isEdit || !!key.trim()) && (!requiresPermission || (actions.length > 0 && !!resource.trim()));
 
   const toggleAction = (v: number) => {
-    setActions((prev) => (prev.includes(v) ? prev.filter((x) => x !== v) : [...prev, v].sort((a, b) => a - b)));
+    form.setField('actions', actions.includes(v) ? actions.filter((x) => x !== v) : [...actions, v].sort((a, b) => a - b));
   };
 
   const submit = async () => {
@@ -202,7 +227,7 @@ export function MenuItemFormDrawer({
           <Button variant="outline" size="sm" onClick={onClose} className="h-7.5 px-3 rounded-[4px] text-xs border-border/80">{t('common.cancel')}</Button>
           <Button size="sm" onClick={submit} disabled={busy || !canSubmit} className="h-7.5 px-3 rounded-[4px] text-xs">
             {busy ? <Loader2 className="mr-1 h-3 w-3 animate-spin" /> : null}
-            {isEdit ? t('menuMgmt.saveChanges') : t('menuMgmt.save')}
+            {isEdit ? t('common.saveChanges') : t('common.create')}
           </Button>
         </div>
       }
@@ -211,15 +236,15 @@ export function MenuItemFormDrawer({
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 text-xs">
           <div>
             <label className="mb-1 block text-xs font-medium text-foreground">{t('menuMgmt.keyLabel')} *</label>
-            <Input value={key} disabled={isEdit} onChange={(e) => setKey(e.target.value)} placeholder={t('menuMgmt.keyPlaceholder')} maxLength={100} className="h-8.5 rounded-[4px] text-xs font-mono" />
+            <Input {...form.bind('key')} disabled={isEdit}placeholder={t('menuMgmt.keyPlaceholder')} maxLength={100} className="h-8.5 rounded-[4px] text-xs font-mono" />
           </div>
           <div>
             <label className="mb-1 block text-xs font-medium text-foreground">{t('menuMgmt.labelLabel')} *</label>
-            <Input autoFocus value={label} onChange={(e) => setLabel(e.target.value)} placeholder={t('menuMgmt.labelPlaceholder')} maxLength={200} className="h-8.5 rounded-[4px] text-xs" />
+            <Input autoFocus {...form.bind('label')}placeholder={t('menuMgmt.labelPlaceholder')} maxLength={200} className="h-8.5 rounded-[4px] text-xs" />
           </div>
           <div>
             <label className="mb-1 block text-xs font-medium text-foreground">{t('menuMgmt.colSurface')}</label>
-            <Select value={surface} onValueChange={setSurface}>
+            <Select value={surface} onValueChange={(v) => form.setField('surface', v)}>
               <SelectTrigger className="h-8.5 w-full rounded-[4px] text-xs bg-background"><SelectValue /></SelectTrigger>
               <SelectContent>
                 <SelectItem value={String(SURFACE_COMMON)}>Common (Web & Mobile)</SelectItem>
@@ -229,27 +254,27 @@ export function MenuItemFormDrawer({
             </Select>
           </div>
           <div>
-            <SearchableSelect label={t('menuMgmt.parentLabel')} value={parentId} options={parentSelectOptions} placeholder={t('menuMgmt.topLevel')} onChange={setParentId} />
+            <SearchableSelect label={t('menuMgmt.parentLabel')} value={parentId} options={parentSelectOptions} placeholder={t('menuMgmt.topLevel')} onChange={(v) => form.setField('parentId', v)} />
           </div>
           <div className="sm:col-span-2">
             <label className="mb-1 block text-xs font-medium text-foreground">{t('menuMgmt.colRoute')}</label>
-            <Input value={route} onChange={(e) => setRoute(e.target.value)} placeholder={t('menuMgmt.routePlaceholder')} maxLength={200} className="h-8.5 rounded-[4px] text-xs font-mono" />
+            <Input {...form.bind('route')}placeholder={t('menuMgmt.routePlaceholder')} maxLength={200} className="h-8.5 rounded-[4px] text-xs font-mono" />
           </div>
           <div className="sm:col-span-2">
-            <MenuIconPicker value={icon} onChange={setIcon} label={t('menuMgmt.colIcon')} placeholder={t('menuMgmt.iconPlaceholder')} />
+            <MenuIconPicker value={icon} onChange={(v) => form.setField('icon', v)}label={t('menuMgmt.colIcon')} placeholder={t('menuMgmt.iconPlaceholder')} />
           </div>
           <div className="sm:col-span-2">
             <label className="mb-1 block text-xs font-medium text-foreground">{t('menuMgmt.requiresPermission')}</label>
             <div className="flex gap-1 rounded-[4px] bg-muted/60 p-0.5 border border-border/70 w-52">
-              <button type="button" onClick={() => setRequiresPermission(false)} className={cn('flex-1 rounded-[3px] px-2 py-0.5 text-xs font-medium transition-colors', !requiresPermission ? 'bg-primary text-primary-foreground shadow-xs' : 'text-muted-foreground')}>{t('menuMgmt.permEveryone')}</button>
-              <button type="button" onClick={() => setRequiresPermission(true)} className={cn('flex-1 rounded-[3px] px-2 py-0.5 text-xs font-medium transition-colors', requiresPermission ? 'bg-primary text-primary-foreground shadow-xs' : 'text-muted-foreground')}>{t('menuMgmt.permRestricted')}</button>
+              <button type="button" onClick={() => form.setField('requiresPermission', false)} className={cn('flex-1 rounded-[3px] px-2 py-0.5 text-xs font-medium transition-colors', !requiresPermission ? 'bg-primary text-primary-foreground shadow-xs' : 'text-muted-foreground')}>{t('menuMgmt.permEveryone')}</button>
+              <button type="button" onClick={() => form.setField('requiresPermission', true)} className={cn('flex-1 rounded-[3px] px-2 py-0.5 text-xs font-medium transition-colors', requiresPermission ? 'bg-primary text-primary-foreground shadow-xs' : 'text-muted-foreground')}>{t('menuMgmt.permRestricted')}</button>
             </div>
           </div>
           {requiresPermission && (
             <>
               <div className="sm:col-span-2">
                 <label className="mb-1 block text-xs font-medium text-foreground">{t('menuMgmt.resourceLabel')} *</label>
-                <Input value={resource} onChange={(e) => setResource(e.target.value)} placeholder={t('menuMgmt.resourcePlaceholder')} maxLength={128} className="h-8.5 rounded-[4px] text-xs font-mono" />
+                <Input {...form.bind('resource')}placeholder={t('menuMgmt.resourcePlaceholder')} maxLength={128} className="h-8.5 rounded-[4px] text-xs font-mono" />
               </div>
               <div className="sm:col-span-2">
                 <label className="mb-1 block text-xs font-medium text-foreground">{t('menuMgmt.requiredActions')}</label>
@@ -269,15 +294,15 @@ export function MenuItemFormDrawer({
           )}
           <div>
             <label className="mb-1 block text-xs font-medium text-foreground">{t('menuMgmt.sortOrderLabel')}</label>
-            <Input type="number" min={0} value={sortOrder} onChange={(e) => setSortOrder(e.target.value)} className="h-8.5 rounded-[4px] text-xs" />
+            <Input type="number" min={0} {...form.bind('sortOrder')} className="h-8.5 rounded-[4px] text-xs" />
           </div>
           <div className="flex items-center gap-4 pt-4">
             <label className="flex items-center gap-1.5 text-xs text-foreground cursor-pointer">
-              <input type="checkbox" checked={isActive} onChange={(e) => setIsActive(e.target.checked)} className="h-3.5 w-3.5 rounded border-input accent-primary" />
-              {t('menuMgmt.activeLabel')}
+              <input type="checkbox" checked={isActive} onChange={(e) => form.setField('isActive', e.target.checked)} className="h-3.5 w-3.5 rounded border-input accent-primary" />
+              {t('common.active')}
             </label>
             <label className="flex items-center gap-1.5 text-xs text-foreground cursor-pointer">
-              <input type="checkbox" checked={showInSidebar} onChange={(e) => setShowInSidebar(e.target.checked)} className="h-3.5 w-3.5 rounded border-input accent-primary" />
+              <input type="checkbox" checked={showInSidebar} onChange={(e) => form.setField('showInSidebar', e.target.checked)} className="h-3.5 w-3.5 rounded border-input accent-primary" />
               {t('menuMgmt.sidebarLabel')}
             </label>
           </div>

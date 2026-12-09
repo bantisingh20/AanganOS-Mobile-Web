@@ -8,28 +8,35 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { EntitySelect } from '@shared/components/form/EntitySelect';
 import { maintenanceBilling } from '@shared/services';
 import { withToast } from '@shared/lib/withToast';
-import { makeCommunityFetch, resolveCommunityLabel } from '@shared/lib/entityFetchers';
+import { useFormState } from '@shared/lib/hooks/useFormState';
+import { fetchCommunityPage, resolveCommunityLabel } from '@shared/lib/entityFetchers';
 import type { Option } from './billingConstants';
+
+interface GenerateBillsForm {
+  communityId: string;
+  periodYear: string;
+  periodMonth: string;
+  dueDate: string;
+}
+
+const EMPTY_FORM: GenerateBillsForm = { communityId: '', periodYear: '', periodMonth: '', dueDate: '' };
 
 export function GenerateBillsDialog({
   open,
   presetCommunityId,
-  organizationId,
   onClose,
   onDone,
 }: {
   open: boolean;
   presetCommunityId?: string;
-  organizationId?: string;
   onClose: () => void;
   onDone: () => void;
 }) {
   const { t } = useTranslation();
   const now = new Date();
-  const [communityId, setCommunityId] = useState('');
-  const [periodYear, setPeriodYear] = useState('');
-  const [periodMonth, setPeriodMonth] = useState('');
-  const [dueDate, setDueDate] = useState('');
+  const form = useFormState<GenerateBillsForm>(EMPTY_FORM);
+  const { values } = form;
+  const { communityId, periodYear, periodMonth, dueDate } = values;
   const [busy, setBusy] = useState(false);
 
   const monthOptions = useMemo<Option[]>(
@@ -39,10 +46,13 @@ export function GenerateBillsDialog({
 
   useEffect(() => {
     if (!open) return;
-    setCommunityId(presetCommunityId ?? '');
-    setPeriodYear(String(now.getFullYear()));
-    setPeriodMonth(String(now.getMonth() + 1));
-    setDueDate('');
+    form.reset({
+      communityId: presetCommunityId ?? '',
+      periodYear: String(now.getFullYear()),
+      periodMonth: String(now.getMonth() + 1),
+      dueDate: '',
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, presetCommunityId]);
 
   const yearNum = Number.parseInt(periodYear, 10);
@@ -76,13 +86,13 @@ export function GenerateBillsDialog({
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 pt-1">
         {!presetCommunityId ? (
           <div className="sm:col-span-2">
-            <label className="mb-1 block text-xs font-medium text-foreground">{t('billing.community')} *</label>
+            <label className="mb-1 block text-xs font-medium text-foreground">{t('common.community')} *</label>
             <EntitySelect
               value={communityId || null}
-              onChange={(v) => setCommunityId(v ?? '')}
-              fetchPage={makeCommunityFetch(organizationId)}
+              onChange={(v) => form.setField('communityId', v ?? '')}
+              fetchPage={fetchCommunityPage}
               resolveLabel={resolveCommunityLabel}
-              placeholder={t('billing.selectCommunity')}
+              placeholder={t('common.selectCommunity')}
               className="[&>button]:h-9 [&>button]:rounded-[4px] [&>button]:text-xs [&>button]:px-3"
             />
           </div>
@@ -93,15 +103,14 @@ export function GenerateBillsDialog({
             type="number"
             min={2000}
             max={3000}
-            value={periodYear}
-            onChange={(e) => setPeriodYear(e.target.value)}
+            {...form.bind('periodYear')}
             placeholder={t('billing.periodYearPlaceholder')}
             className="h-9 text-xs rounded-[4px]"
           />
         </div>
         <div>
           <label className="mb-1 block text-xs font-medium text-foreground">{t('billing.periodMonth')} *</label>
-          <Select value={periodMonth} onValueChange={setPeriodMonth}>
+          <Select value={periodMonth} onValueChange={(v) => form.setField('periodMonth', v)}>
             <SelectTrigger className="h-9 w-full rounded-[4px] text-xs bg-background">
               <SelectValue placeholder={t('billing.selectMonth')} />
             </SelectTrigger>
@@ -118,8 +127,7 @@ export function GenerateBillsDialog({
           <label className="mb-1 block text-xs font-medium text-foreground">{t('billing.dueDate')}</label>
           <Input
             type="date"
-            value={dueDate}
-            onChange={(e) => setDueDate(e.target.value)}
+            {...form.bind('dueDate')}
             className="h-9 text-xs rounded-[4px]"
           />
         </div>

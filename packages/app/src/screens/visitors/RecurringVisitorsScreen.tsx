@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { residents, gate, masterData } from '@shared/services';
 import { compressImageToDataUrl } from '@shared/lib/image';
 import { useAsync, useAsyncAction } from '@shared/lib/hooks/useAsync';
+import { useFormState } from '@shared/lib/hooks/useFormState';
 import { usePermission } from '@shared/lib/hooks/usePermission';
 import { cn } from '@shared/lib/utils';
 import type { RecurringVisitor } from '@shared/api/gate';
@@ -43,6 +44,20 @@ function todayPlus(days: number): string {
   const d = new Date(); d.setDate(d.getDate() + days); return d.toISOString().slice(0, 10);
 }
 function dayStartIso(dateStr: string): string { return new Date(`${dateStr}T00:00:00`).toISOString(); }
+
+interface RecurringForm {
+  unitId: string | null;
+  name: string;
+  phone: string;
+  category: string | null;
+  dayMask: number;
+  startDate: string;
+  endDate: string;
+}
+
+// startDate / endDate / unitId are filled in when the drawer mounts (they depend on "today" and the units).
+const EMPTY_FORM: RecurringForm = { unitId: null, name: '', phone: '', category: null, dayMask: 0, startDate: '', endDate: '' };
+
 function isExpiringSoon(endIso: string, days = 10): boolean {
   const end = new Date(endIso); if (Number.isNaN(end.getTime())) return false;
   const today = new Date(); today.setHours(0, 0, 0, 0);
@@ -108,12 +123,12 @@ export function RecurringVisitorsScreen() {
                     : 'text-muted-foreground hover:text-foreground'
                 )}
               >
-                {t(f === 'active' ? 'recurring.tabActive' : 'recurring.tabExpired')}
+                {t(f === 'active' ? 'common.active' : 'recurring.tabExpired')}
               </button>
             ))}
           </div>
           <div className="text-xs text-muted-foreground font-medium px-1">
-            {items.length} {t(tab === 'active' ? 'recurring.tabActive' : 'recurring.tabExpired').toLowerCase()}
+            {items.length} {t(tab === 'active' ? 'common.active' : 'recurring.tabExpired').toLowerCase()}
           </div>
         </div>
 
@@ -146,7 +161,7 @@ export function RecurringVisitorsScreen() {
                           tone={statusTone(r.status === 'revoked' ? 'cancelled' : tab === 'active' ? 'active' : 'expired')}
                           className="shrink-0 rounded-full font-bold capitalize"
                         >
-                          {r.status === 'revoked' ? t('recurring.revoked') : tab === 'active' ? t('recurring.active') : t('recurring.expired')}
+                          {r.status === 'revoked' ? t('recurring.revoked') : tab === 'active' ? t('common.active') : t('recurring.expired')}
                         </Badge>
                       </div>
                       <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
@@ -254,13 +269,14 @@ function AddRecurringDrawer({
 }) {
   const { t } = useTranslation();
   const soleUnitId = units.length === 1 ? units[0]!.unitId : null;
-  const [unitId, setUnitId] = useState<string | null>(soleUnitId);
-  const [name, setName] = useState('');
-  const [phone, setPhone] = useState('');
-  const [category, setCategory] = useState<string | null>(null);
-  const [dayMask, setDayMask] = useState(0);
-  const [startDate, setStartDate] = useState(todayPlus(0));
-  const [endDate, setEndDate] = useState(todayPlus(30));
+  const form = useFormState<RecurringForm>({
+    ...EMPTY_FORM,
+    unitId: soleUnitId,
+    startDate: todayPlus(0),
+    endDate: todayPlus(30),
+  });
+  const { values } = form;
+  const { unitId, name, phone, category, dayMask, startDate, endDate } = values;
   const [photoFileId, setPhotoFileId] = useState<string | null>(null);
   const [photoFile, setPhotoFile] = useState<File | null>(null);
   const [photoPreview, setPhotoPreview] = useState<string | null>(null);
@@ -363,30 +379,30 @@ function AddRecurringDrawer({
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
           {units.length > 1 ? (
             <div className="col-span-1 sm:col-span-2">
-              <SelectField label={t('recurring.unit', 'Unit')} value={unitId} options={unitOptions} onChange={setUnitId} />
+              <SelectField label={t('recurring.unit', 'Unit')} value={unitId} options={unitOptions} onChange={(v) => form.setField('unitId', v)} />
             </div>
           ) : null}
 
           <div className="col-span-1">
-            <TextField label={t('recurring.name')} value={name} onChange={(e) => setName(e.target.value)} placeholder={t('recurring.namePlaceholder')} />
+            <TextField label={t('common.name')} {...form.bind('name')} placeholder={t('recurring.namePlaceholder')} />
           </div>
 
           <div className="col-span-1">
             <PhoneField
               label={t('recurring.phone')}
               value={phone}
-              onChange={setPhone}
+              onChange={(v) => form.setField('phone', v)}
               enableContactPicker
               onContactPicked={(c) => {
                 if (c.name && !name.trim()) {
-                  setName(c.name);
+                  form.setField('name', c.name);
                 }
               }}
             />
           </div>
 
           <div className="col-span-1 sm:col-span-2">
-            <SelectField label={t('recurring.category')} value={category} options={catOptions} placeholder={t('recurring.selectCategory')} onChange={setCategory} />
+            <SelectField label={t('common.type')} value={category} options={catOptions} placeholder={t('recurring.selectCategory')} onChange={(v) => form.setField('category', v)} />
           </div>
 
           <div className="col-span-1 sm:col-span-2">
@@ -398,7 +414,7 @@ function AddRecurringDrawer({
                     <button
                       key={d.bit}
                       type="button"
-                      onClick={() => setDayMask((m) => on ? m & ~d.bit : m | d.bit)}
+                      onClick={() => form.setField('dayMask', on ? dayMask & ~d.bit : dayMask | d.bit)}
                       className={cn(
                         'h-9.5 min-w-[42px] px-2.5 rounded-xl border text-xs font-bold transition-all active:scale-95',
                         on
@@ -418,8 +434,7 @@ function AddRecurringDrawer({
             <Field label={t('recurring.startDate')}>
               <input
                 type="date"
-                value={startDate}
-                onChange={(e) => setStartDate(e.target.value)}
+                {...form.bind('startDate')}
                 className="h-10 sm:h-9 w-full rounded-xl border border-input bg-card px-3 text-xs outline-none focus-visible:ring-1 focus-visible:ring-ring"
               />
             </Field>
@@ -429,9 +444,8 @@ function AddRecurringDrawer({
             <Field label={t('recurring.endDate')}>
               <input
                 type="date"
-                value={endDate}
+                {...form.bind('endDate')}
                 min={startDate}
-                onChange={(e) => setEndDate(e.target.value)}
                 className="h-10 sm:h-9 w-full rounded-xl border border-input bg-card px-3 text-xs outline-none focus-visible:ring-1 focus-visible:ring-ring"
               />
             </Field>
@@ -468,7 +482,7 @@ function ExtendRecurringDrawer({
       fieldsCount={2}
       onSave={() => void save.run()}
       isSaving={save.running}
-      saveLabel={t('recurring.save')}
+      saveLabel={t('common.save')}
       closeButton="cross"
     >
       {target ? (

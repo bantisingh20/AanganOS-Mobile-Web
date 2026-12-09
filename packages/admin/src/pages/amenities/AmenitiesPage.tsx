@@ -17,17 +17,33 @@ import { amenities, masterData } from '@shared/services';
 import type { Amenity } from '@shared/api/amenities';
 import type { MasterDataEntry } from '@shared/api/masterData';
 import { useAsync } from '@shared/lib/hooks/useAsync';
+import { useFormState } from '@shared/lib/hooks/useFormState';
 import { useScope } from '@shared/lib/hooks/useScope';
 import { useListState } from '@shared/lib/hooks/useListState';
 import { tryToast } from '@shared/lib/withToast';
 import { EMPTY } from '@shared/lib/format';
 import { statusTone } from '@shared/lib/statusTone';
-import { fetchOrgPage, makeCommunityFetch, fetchCommunityPage, resolveOrgLabel, resolveCommunityLabel } from '@shared/lib/entityFetchers';
+import { fetchCommunityPage, resolveCommunityLabel } from '@shared/lib/entityFetchers';
 import { cn } from '@shared/lib/utils';
 
 type Option = { value: string; label: string };
 const ACTIVE_STATUS = 'active';
 const INACTIVE_STATUS = 'inactive';
+
+interface AmenityForm {
+  communityId: string;
+  name: string;
+  code: string;
+  amenityType: string;
+  status: string;
+  location: string;
+  description: string;
+  capacity: string;
+}
+
+const EMPTY_FORM: AmenityForm = {
+  communityId: '', name: '', code: '', amenityType: '', status: '', location: '', description: '', capacity: '1',
+};
 
 export function AmenitiesPage() {
   const { t } = useTranslation();
@@ -35,7 +51,6 @@ export function AmenitiesPage() {
   const scope = useScope();
   const list = useListState();
   const { search, page, pageSize, reloadKey, reload, resetPage } = list;
-  const [filterOrgId, setFilterOrgId] = useState<string | null>(null);
   const [filterCommunityId, setFilterCommunityId] = useState<string | null>(null);
   const [filterType, setFilterType] = useState('all');
   const [creating, setCreating] = useState(false);
@@ -93,22 +108,16 @@ export function AmenitiesPage() {
   const actionSize = compact ? 'h-9 w-9 rounded-lg' : 'h-6 w-6 rounded-[3px]';
   const iconSize = compact ? 'h-4 w-4' : 'h-3 w-3';
 
-  const activeFilters = (scope.showOrgFilter && filterOrgId ? 1 : 0)
-    + (scope.showCommunityFilter && filterCommunityId ? 1 : 0)
+  const activeFilters = (scope.showCommunityFilter && filterCommunityId ? 1 : 0)
     + (filterType !== 'all' ? 1 : 0);
-  const resetFilters = () => { setFilterOrgId(null); setFilterCommunityId(null); setFilterType('all'); resetPage(); };
+  const resetFilters = () => { setFilterCommunityId(null); setFilterType('all'); resetPage(); };
 
   const renderFilters = (layout: FilterLayout) => (
     <>
-      {scope.showOrgFilter && (
-        <EntitySelect className={filterEntityClass(layout, 'w-36')} value={filterOrgId}
-          onChange={(v) => { setFilterOrgId(v); setFilterCommunityId(null); resetPage(); }} fetchPage={fetchOrgPage}
-          resolveLabel={resolveOrgLabel} placeholder={t('amenities.filterOrg')} />
-      )}
       {scope.showCommunityFilter && (
         <EntitySelect className={filterEntityClass(layout, 'w-36')} value={filterCommunityId}
-          onChange={(v) => { setFilterCommunityId(v); resetPage(); }} fetchPage={makeCommunityFetch(filterOrgId)}
-          resolveLabel={resolveCommunityLabel} placeholder={t('amenities.filterCommunity')} />
+          onChange={(v) => { setFilterCommunityId(v); resetPage(); }} fetchPage={fetchCommunityPage}
+          resolveLabel={resolveCommunityLabel} placeholder={t('common.allCommunities')} />
       )}
       <Select value={filterType} onValueChange={(v) => { setFilterType(v); resetPage(); }}>
         <SelectTrigger className={filterControlClass(layout, 'w-32')}><SelectValue /></SelectTrigger>
@@ -200,10 +209,10 @@ export function AmenitiesPage() {
               <TR className="border-b border-border bg-muted/40">
                 <TH className="w-10 py-1.5 px-2 text-center text-[10.5px] font-semibold">#</TH>
                 <TH className="py-1.5 px-2 text-[10.5px] font-semibold">{t('amenities.colAmenity')}</TH>
-                {showCommunityCol && <TH className="w-36 py-1.5 px-2 text-[10.5px] font-semibold">{t('amenities.colCommunity')}</TH>}
-                <TH className="w-28 py-1.5 px-2 text-[10.5px] font-semibold">{t('amenities.colType')}</TH>
+                {showCommunityCol && <TH className="w-36 py-1.5 px-2 text-[10.5px] font-semibold">{t('common.community')}</TH>}
+                <TH className="w-28 py-1.5 px-2 text-[10.5px] font-semibold">{t('common.type')}</TH>
                 <TH className="w-20 py-1.5 px-2 text-center text-[10.5px] font-semibold">{t('amenities.colCapacity')}</TH>
-                <TH className="w-24 py-1.5 px-2 text-[10.5px] font-semibold">{t('amenities.colStatus')}</TH>
+                <TH className="w-24 py-1.5 px-2 text-[10.5px] font-semibold">{t('common.status')}</TH>
                 <TH className="w-24 py-1.5 px-2 text-right text-[10.5px] font-semibold">{t('common.actions')}</TH>
               </TR>
             </THead>
@@ -246,26 +255,24 @@ export function AmenitiesPage() {
 function AmenityFormDialog({ open, amenity, presetCommunityId, typeOptions, statusOptions, onClose, onSaved }: { open: boolean; amenity?: Amenity | null; presetCommunityId?: string; typeOptions: Option[]; statusOptions: Option[]; onClose: () => void; onSaved: () => void }) {
   const { t } = useTranslation();
   const isEdit = !!amenity;
-  const [communityId, setCommunityId] = useState('');
-  const [name, setName] = useState('');
-  const [code, setCode] = useState('');
-  const [amenityType, setAmenityType] = useState('');
-  const [status, setStatus] = useState('');
-  const [location, setLocation] = useState('');
-  const [description, setDescription] = useState('');
-  const [capacity, setCapacity] = useState('1');
+  const form = useFormState<AmenityForm>(EMPTY_FORM);
+  const { values } = form;
+  const { communityId, name, code, amenityType, status, location, description, capacity } = values;
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
     if (!open) return;
-    setCommunityId(amenity?.communityId ?? presetCommunityId ?? '');
-    setName(amenity?.name ?? '');
-    setCode(amenity?.code ?? '');
-    setAmenityType(amenity?.amenityType ?? typeOptions[0]?.value ?? '');
-    setStatus(amenity?.status ?? statusOptions[0]?.value ?? '');
-    setLocation(amenity?.location ?? '');
-    setDescription(amenity?.description ?? '');
-    setCapacity(String(amenity?.defaultCapacity ?? 1));
+    form.reset({
+      communityId: amenity?.communityId ?? presetCommunityId ?? '',
+      name: amenity?.name ?? '',
+      code: amenity?.code ?? '',
+      amenityType: amenity?.amenityType ?? typeOptions[0]?.value ?? '',
+      status: amenity?.status ?? statusOptions[0]?.value ?? '',
+      location: amenity?.location ?? '',
+      description: amenity?.description ?? '',
+      capacity: String(amenity?.defaultCapacity ?? 1),
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, amenity, presetCommunityId, typeOptions, statusOptions]);
 
   const capacityNum = Number.parseInt(capacity, 10);
@@ -275,7 +282,7 @@ function AmenityFormDialog({ open, amenity, presetCommunityId, typeOptions, stat
   const submit = async (e?: React.FormEvent) => {
     if (e) e.preventDefault();
     if (busy || !canSubmit) return;
-    if (!isEdit && !communityId) { toast.error(t('amenities.needCommunity')); return; }
+    if (!isEdit && !communityId) { toast.error(t('common.communityRequired')); return; }
     setBusy(true);
     try {
       const ok = await tryToast(() => (isEdit
@@ -292,26 +299,26 @@ function AmenityFormDialog({ open, amenity, presetCommunityId, typeOptions, stat
       <form onSubmit={submit} className="flex flex-col gap-3 pt-1">
         {!isEdit && !presetCommunityId && (
           <div>
-            <label className="mb-1 block text-xs font-medium text-foreground">{t('amenities.community')} *</label>
-            <EntitySelect value={communityId || null} onChange={(v) => setCommunityId(v ?? '')} fetchPage={fetchCommunityPage}
-              resolveLabel={resolveCommunityLabel} placeholder={t('amenities.selectCommunity')}
+            <label className="mb-1 block text-xs font-medium text-foreground">{t('common.community')} *</label>
+            <EntitySelect value={communityId || null} onChange={(v) => form.setField('communityId', v ?? '')} fetchPage={fetchCommunityPage}
+              resolveLabel={resolveCommunityLabel} placeholder={t('common.selectCommunity')}
               className="[&>button]:h-9 [&>button]:rounded-[4px] [&>button]:text-xs [&>button]:px-3" />
           </div>
         )}
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           <div>
-            <label className="mb-1 block text-xs font-medium text-foreground">{t('amenities.nameLabel')} *</label>
-            <Input autoFocus value={name} onChange={(e) => setName(e.target.value)} placeholder={t('amenities.namePlaceholder')} maxLength={200} className="h-9 text-xs rounded-[4px]" />
+            <label className="mb-1 block text-xs font-medium text-foreground">{t('common.name')} *</label>
+            <Input autoFocus {...form.bind('name')} placeholder={t('amenities.namePlaceholder')} maxLength={200} className="h-9 text-xs rounded-[4px]" />
           </div>
           {!isEdit ? (
             <div>
               <label className="mb-1 block text-xs font-medium text-foreground">{t('amenities.codeLabel')} *</label>
-              <Input value={code} onChange={(e) => setCode(e.target.value)} placeholder={t('amenities.codePlaceholder')} maxLength={50} className="h-9 text-xs rounded-[4px]" />
+              <Input {...form.bind('code')} placeholder={t('amenities.codePlaceholder')} maxLength={50} className="h-9 text-xs rounded-[4px]" />
             </div>
           ) : (
             <div>
-              <label className="mb-1 block text-xs font-medium text-foreground">{t('amenities.statusLabel')} *</label>
-              <Select value={status} onValueChange={setStatus}>
+              <label className="mb-1 block text-xs font-medium text-foreground">{t('common.status')} *</label>
+              <Select value={status} onValueChange={(v) => form.setField('status', v)}>
                 <SelectTrigger className="h-9 w-full rounded-[4px] text-xs bg-background"><SelectValue /></SelectTrigger>
                 <SelectContent>{statusOptions.map((o) => (<SelectItem key={o.value} value={o.value} className="text-xs">{o.label}</SelectItem>))}</SelectContent>
               </Select>
@@ -320,24 +327,24 @@ function AmenityFormDialog({ open, amenity, presetCommunityId, typeOptions, stat
         </div>
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           <div>
-            <label className="mb-1 block text-xs font-medium text-foreground">{t('amenities.type')} *</label>
-            <Select value={amenityType} onValueChange={setAmenityType}>
+            <label className="mb-1 block text-xs font-medium text-foreground">{t('common.type')} *</label>
+            <Select value={amenityType} onValueChange={(v) => form.setField('amenityType', v)}>
               <SelectTrigger className="h-9 w-full rounded-[4px] text-xs bg-background"><SelectValue placeholder={t('amenities.selectType')} /></SelectTrigger>
               <SelectContent>{typeOptions.map((o) => (<SelectItem key={o.value} value={o.value} className="text-xs">{o.label}</SelectItem>))}</SelectContent>
             </Select>
           </div>
           <div>
             <label className="mb-1 block text-xs font-medium text-foreground">{t('amenities.capacityLabel')} *</label>
-            <Input type="number" min={1} value={capacity} onChange={(e) => setCapacity(e.target.value)} placeholder={t('amenities.capacityPlaceholder')} className="h-9 text-xs rounded-[4px]" />
+            <Input type="number" min={1} {...form.bind('capacity')} placeholder={t('amenities.capacityPlaceholder')} className="h-9 text-xs rounded-[4px]" />
           </div>
         </div>
         <div>
           <label className="mb-1 block text-xs font-medium text-foreground">{t('amenities.locationLabel')}</label>
-          <Input value={location} onChange={(e) => setLocation(e.target.value)} placeholder={t('amenities.locationPlaceholder')} maxLength={200} className="h-9 text-xs rounded-[4px]" />
+          <Input {...form.bind('location')} placeholder={t('amenities.locationPlaceholder')} maxLength={200} className="h-9 text-xs rounded-[4px]" />
         </div>
         <div>
-          <label className="mb-1 block text-xs font-medium text-foreground">{t('amenities.descriptionLabel')}</label>
-          <textarea value={description} onChange={(e) => setDescription(e.target.value)} placeholder={t('amenities.descriptionPlaceholder')} maxLength={1000} rows={3}
+          <label className="mb-1 block text-xs font-medium text-foreground">{t('common.description')}</label>
+          <textarea {...form.bind('description')} placeholder={t('amenities.descriptionPlaceholder')} maxLength={1000} rows={3}
             className="w-full rounded-[4px] border border-input bg-background p-2.5 text-xs leading-relaxed text-foreground placeholder:text-muted-foreground/60 focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary disabled:opacity-50" />
         </div>
         <div className="mt-2 pt-3 border-t border-border/70 flex items-center justify-end gap-2.5">
@@ -345,7 +352,7 @@ function AmenityFormDialog({ open, amenity, presetCommunityId, typeOptions, stat
             {t('common.cancel')}
           </Button>
           <Button type="submit" disabled={busy || !canSubmit} className="h-8.5 px-4 rounded-[4px] text-xs font-medium">
-            {busy ? t('common.saving') : isEdit ? t('amenities.saveChanges') : t('amenities.save')}
+            {busy ? t('common.saving') : isEdit ? t('common.saveChanges') : t('common.create')}
           </Button>
         </div>
       </form>

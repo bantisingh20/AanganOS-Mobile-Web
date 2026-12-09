@@ -7,6 +7,7 @@ import type { LoginRequest, LoginResponse } from '@shared/api/auth';
 import { resetMenuCache } from '@shared/lib/hooks/useMenu';
 import { resetHomeTilesCache } from '@shared/lib/appTiles';
 import { cacheInvalidate } from '@shared/lib/cache';
+import { setSessionOrganizationId } from '@shared/lib/hooks/useScope';
 
 interface AuthContextValue {
   isAuthenticated: boolean;
@@ -26,6 +27,7 @@ function resetSessionCaches() {
   rolesApi.invalidate();
   menuItems.invalidate();
   resetUnreadCount();
+  setSessionOrganizationId(null);
 }
 
 const AuthContext = createContext<AuthContextValue | null>(null);

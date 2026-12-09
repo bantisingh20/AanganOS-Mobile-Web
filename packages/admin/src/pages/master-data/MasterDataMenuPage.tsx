@@ -1,383 +1,255 @@
 import { useEffect, useMemo, useState } from 'react';
-import { useLocation } from 'react-router-dom';
-import { Database, Plus, Pencil, Trash2, CheckCircle2, XCircle } from 'lucide-react';
+import { Database, Plus, Pencil, Trash2, Search, ListTree } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { Button } from '@shared/components/ui/button';
-import { Badge } from '@shared/components/ui/badge';
+import { Input } from '@shared/components/ui/input';
 import { ConfirmDialog } from '@shared/components/ui/confirm-dialog';
 import { RefreshButton } from '@shared/components/ui/refresh-button';
 import { Table, THead, TBody, TR, TH, TD } from '@shared/components/ui/table';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@shared/components/ui/select';
-import { PageShell, FilterBar, DataList, ResponsiveTabs, filterControlClass, type FilterLayout } from '@shared/components/layout';
-import { masterData, menuItems } from '@shared/services';
+import { PageShell, DataList } from '@shared/components/layout';
+import { masterData } from '@shared/services';
 import type { MasterDataEntry } from '@shared/api/masterData';
-import type { MenuItem } from '@shared/api/menuItems';
 import { useAsync } from '@shared/lib/hooks/useAsync';
 import { useIsCompact } from '@shared/lib/hooks/useMediaQuery';
 import { cn } from '@shared/lib/utils';
 import { tryToast } from '@shared/lib/withToast';
-import { EMPTY } from '@shared/lib/format';
-import { AddMasterEntryDialog, MenuItemDialog } from './MasterDataDialogs';
+import { AddMasterEntryDialog } from './MasterDataDialogs';
 
+/** Master data lists (left) and the entries of the selected list (right): toggle active, edit, delete. */
 export function MasterDataMenuPage() {
   const { t } = useTranslation();
   const compact = useIsCompact();
-  // /master-menu opens the Menus & Tiles tab, /master-data the Master Data tab (two sidebar menus,
-  // one page). Re-sync when the user switches between the two menus while the page stays mounted.
-  const { pathname } = useLocation();
-  const tabForPath = pathname.startsWith('/master-menu') ? 'menu' : 'master';
-  const [activeTab, setActiveTab] = useState<'master' | 'menu'>(tabForPath);
-  useEffect(() => { setActiveTab(tabForPath); }, [tabForPath]);
 
-  // Master Data state
-  const [selectedKey, setSelectedKey] = useState<string>('Resident_Type');
-  const [masterDialogState, setMasterDialogState] = useState<{
-    open: boolean;
-    initialCode?: string;
-    initialLabel?: string;
-    initialSortOrder?: string;
-    initialIsActive?: boolean;
-  }>({ open: false });
-  const [masterReloadKey, setMasterReloadKey] = useState(0);
+  const [selectedKey, setSelectedKey] = useState<string>('');
+  const [keySearch, setKeySearch] = useState('');
+  const [entrySearch, setEntrySearch] = useState('');
+  const [reloadKey, setReloadKey] = useState(0);
+  const [dialog, setDialog] = useState<{ open: boolean; entry: MasterDataEntry | null }>({ open: false, entry: null });
+  const [confirmDelete, setConfirmDelete] = useState<MasterDataEntry | null>(null);
+  const [busyCode, setBusyCode] = useState<string | null>(null);
 
-  // Menu items state
-  const [menuSurface, setMenuSurface] = useState<string>('all');
-  const [menuDialogState, setMenuDialogState] = useState<{
-    open: boolean;
-    item: MenuItem | null;
-  }>({ open: false, item: null });
-  const [menuReloadKey, setMenuReloadKey] = useState(0);
-  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
-  const [deleteBusy, setDeleteBusy] = useState(false);
+  const keysQuery = useAsync((signal) => masterData.listKeys({ signal }), [reloadKey]);
+  const keys = useMemo(() => keysQuery.data ?? [], [keysQuery.data]);
+  useEffect(() => {
+    if (keys.length > 0 && !keys.includes(selectedKey)) setSelectedKey(keys[0]!);
+  }, [keys, selectedKey]);
 
-  // 1. Load Master Keys from Backend
-  const keysQuery = useAsync(() => masterData.listKeys().catch(() => ['Resident_Type', 'Unit_Type', 'Ticket_Category']), [masterReloadKey]);
-  const keys = keysQuery.data ?? ['Resident_Type'];
-
-  // 2. Load Master Entries for selectedKey
   const entriesQuery = useAsync(
-    () => (selectedKey ? masterData.list(selectedKey, null) : Promise.resolve([] as MasterDataEntry[])),
-    [selectedKey, masterReloadKey]
+    (signal) => (selectedKey ? masterData.listAll(selectedKey, { signal }) : Promise.resolve([] as MasterDataEntry[])),
+    [selectedKey, reloadKey],
   );
-  const masterEntries = entriesQuery.data ?? [];
+  const entries = useMemo(() => entriesQuery.data ?? [], [entriesQuery.data]);
 
-  // 3. Load Menu Items from Backend
-  const menuQuery = useAsync(
-    () => menuItems.list(menuSurface === 'all' ? undefined : menuSurface).catch(() => [] as MenuItem[]),
-    [menuSurface, menuReloadKey]
-  );
-  const menuList = useMemo(() => {
-    return [...(menuQuery.data ?? [])].sort((a, b) => a.sortOrder - b.sortOrder);
-  }, [menuQuery.data]);
+  const visibleKeys = useMemo(() => {
+    const q = keySearch.trim().toLowerCase();
+    return q ? keys.filter((k) => k.toLowerCase().includes(q)) : keys;
+  }, [keys, keySearch]);
+  const visibleEntries = useMemo(() => {
+    const q = entrySearch.trim().toLowerCase();
+    return q ? entries.filter((e) => e.code.toLowerCase().includes(q) || e.label.toLowerCase().includes(q)) : entries;
+  }, [entries, entrySearch]);
+  const activeCount = entries.filter((e) => e.isActive).length;
+  const nextSortOrder = entries.reduce((max, e) => Math.max(max, e.sortOrder), 0) + 1;
 
-  const deleteMenuItem = async () => {
-    if (!confirmDeleteId || deleteBusy) return;
-    const id = confirmDeleteId;
-    setDeleteBusy(true);
+  const reload = () => { masterData.invalidate(); setReloadKey((r) => r + 1); };
+  const selectKey = (k: string) => { setSelectedKey(k); setEntrySearch(''); };
+
+  const toggleActive = async (e: MasterDataEntry) => {
+    if (busyCode) return;
+    setBusyCode(e.code);
     try {
-      if (await tryToast(() => menuItems.remove(id), 'Menu item removed')) {
-        setConfirmDeleteId(null);
-        setMenuReloadKey((r) => r + 1);
+      const ok = await tryToast(
+        () => masterData.setEntry(selectedKey, { ...e, isActive: !e.isActive }),
+        e.isActive ? t('masterData.deactivated') : t('masterData.activated'),
+      );
+      if (ok) setReloadKey((r) => r + 1);
+    } finally { setBusyCode(null); }
+  };
+
+  const deleteEntry = async () => {
+    if (!confirmDelete || busyCode) return;
+    const e = confirmDelete;
+    setBusyCode(e.code);
+    try {
+      if (await tryToast(() => masterData.remove(selectedKey, e.code), t('masterData.deleted'))) {
+        setConfirmDelete(null);
+        setReloadKey((r) => r + 1);
       }
-    } finally { setDeleteBusy(false); }
+    } finally { setBusyCode(null); }
   };
 
-  const editMaster = (e: MasterDataEntry) => {
-    setMasterDialogState({
-      open: true,
-      initialCode: e.code,
-      initialLabel: e.label,
-      initialSortOrder: String(e.sortOrder),
-      initialIsActive: e.isActive,
-    });
-  };
+  const iconBtn = compact ? 'h-9 w-9 rounded-lg' : 'h-7 w-7 rounded-[3px]';
+  const iconSize = compact ? 'h-4 w-4' : 'h-3.5 w-3.5';
 
-  const surfaceLabel = (s: number) => (s === 0 ? 'Admin' : s === 1 ? 'Mobile' : 'Staff');
-  const actionSize = compact ? 'h-9 w-9 rounded-lg' : 'h-7 w-7 rounded-[3px]';
-  const actionIcon = compact ? 'h-4 w-4' : 'h-3 w-3';
-  const toolbarBtn = compact ? 'h-9 rounded-lg px-3 text-sm font-semibold' : 'h-8 rounded-[4px] px-3 text-xs font-semibold';
-
-  const menuActions = (m: MenuItem) => (
+  const rowActions = (e: MasterDataEntry) => (
     <div className="flex items-center justify-end gap-1">
-      <button
-        type="button"
-        onClick={() => setMenuDialogState({ open: true, item: m })}
-        className={cn('flex items-center justify-center border border-border hover:bg-muted text-muted-foreground', actionSize)}
-      >
-        <Pencil className={actionIcon} />
+      <button type="button" title={t('common.edit')} aria-label={t('common.edit')}
+        onClick={() => setDialog({ open: true, entry: e })}
+        className={cn('flex items-center justify-center border border-border text-muted-foreground hover:bg-muted hover:text-foreground', iconBtn)}>
+        <Pencil className={iconSize} />
       </button>
-      <button
-        type="button"
-        onClick={() => setConfirmDeleteId(m.id)}
-        className={cn('flex items-center justify-center border border-rose-200 text-rose-600 hover:bg-rose-50', actionSize)}
-      >
-        <Trash2 className={actionIcon} />
+      <button type="button" title={t('common.delete')} aria-label={t('common.delete')}
+        onClick={() => setConfirmDelete(e)} disabled={busyCode === e.code}
+        className={cn('flex items-center justify-center border border-rose-200 text-rose-600 hover:bg-rose-50 disabled:opacity-50 dark:border-rose-900/60 dark:hover:bg-rose-950/40', iconBtn)}>
+        <Trash2 className={iconSize} />
       </button>
     </div>
+  );
+
+  const activeSwitch = (e: MasterDataEntry) => (
+    <ActiveSwitch
+      checked={e.isActive}
+      busy={busyCode === e.code}
+      label={e.isActive ? t('common.active') : t('common.inactive')}
+      onToggle={() => void toggleActive(e)}
+    />
   );
 
   return (
     <PageShell
       className="space-y-3.5 sm:p-6"
-      title="Master & Menus Configuration"
-      subtitle="Manage platform reference master data and navigation menus using backend keys."
+      title={t('masterData.title')}
+      subtitle={t('masterData.subtitle')}
       icon={<Database />}
     >
-      <ResponsiveTabs
-        tabs={[{ key: 'master', label: 'Master Data' }, { key: 'menu', label: 'Menus & Tiles' }]}
-        value={activeTab}
-        onChange={setActiveTab}
-      />
+      <div className="grid grid-cols-1 gap-3 lg:grid-cols-[260px_minmax(0,1fr)]">
+        {/* Lists */}
+        <aside className="flex flex-col overflow-hidden rounded-lg border border-border bg-card lg:max-h-[calc(100vh-200px)]">
+          <div className="flex items-center justify-between border-b border-border px-3 py-2">
+            <span className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">{t('masterData.lists')}</span>
+            <span className="text-[11px] tabular-nums text-muted-foreground">{keys.length}</span>
+          </div>
+          <div className="relative border-b border-border p-2">
+            <Search className="pointer-events-none absolute left-4 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
+            <Input value={keySearch} onChange={(e) => setKeySearch(e.target.value)} placeholder={t('masterData.searchLists')}
+              className="h-8 rounded-[4px] pl-7 text-xs" />
+          </div>
+          <nav className="max-h-56 overflow-y-auto p-1 lg:max-h-none lg:flex-1">
+            {keysQuery.loading && keys.length === 0 ? (
+              <p className="px-2 py-3 text-xs text-muted-foreground">{t('common.loading')}</p>
+            ) : visibleKeys.length === 0 ? (
+              <p className="px-2 py-3 text-xs text-muted-foreground">{t('common.noResults')}</p>
+            ) : visibleKeys.map((k) => (
+              <button key={k} type="button" onClick={() => selectKey(k)}
+                className={cn('flex w-full items-center gap-2 rounded-[4px] px-2 py-1.5 text-left font-mono text-xs transition-colors',
+                  k === selectedKey
+                    ? 'bg-emerald-50 font-semibold text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-400'
+                    : 'text-foreground hover:bg-muted')}>
+                <ListTree className="h-3.5 w-3.5 shrink-0 opacity-60" />
+                <span className="truncate">{k}</span>
+              </button>
+            ))}
+          </nav>
+        </aside>
 
-      {/* MASTER DATA VIEW */}
-      {activeTab === 'master' && (
-        <div className="space-y-3">
-          <FilterBar
-            filters={(layout: FilterLayout) => (
-              <div className={cn('flex gap-2', layout === 'sheet' ? 'flex-col gap-1' : 'items-center')}>
-                <span className="text-xs font-semibold text-foreground">Select Master List:</span>
-                <Select value={selectedKey} onValueChange={setSelectedKey}>
-                  <SelectTrigger className={filterControlClass(layout, 'min-w-[200px]')}>
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {keys.map((k) => (
-                      <SelectItem key={k} value={k} className="text-xs">{k}</SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
+        {/* Entries of the selected list */}
+        <section className="min-w-0 space-y-2.5">
+          <div className="flex flex-wrap items-center gap-2 rounded-lg border border-border bg-card px-3 py-2">
+            <div className="mr-auto min-w-0">
+              <div className="truncate font-mono text-sm font-semibold text-foreground">{selectedKey || '—'}</div>
+              <div className="text-[11px] text-muted-foreground">
+                {entries.length} {t('masterData.entries')} · {activeCount} {t('common.active').toLowerCase()}
               </div>
-            )}
-            trailing={(
-              <>
-                {compact ? <span className="min-w-0 truncate font-mono text-xs font-semibold text-foreground">{selectedKey}</span> : null}
-                <div className="flex items-center gap-2">
-                  <Button
-                    type="button"
-                    onClick={() => setMasterDialogState({ open: true })}
-                    className={toolbarBtn}
-                  >
-                    <Plus className="mr-1 h-3.5 w-3.5" /> Add Master Entry
-                  </Button>
-                  <RefreshButton onClick={() => setMasterReloadKey((r) => r + 1)} loading={entriesQuery.loading} />
-                </div>
-              </>
-            )}
-          />
+            </div>
+            <div className="relative w-full sm:w-56">
+              <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
+              <Input value={entrySearch} onChange={(e) => setEntrySearch(e.target.value)} placeholder={t('masterData.searchEntries')}
+                className="h-8 rounded-[4px] pl-7 text-xs" />
+            </div>
+            <Button type="button" onClick={() => setDialog({ open: true, entry: null })}
+              className="h-8 rounded-[4px] px-3 text-xs font-semibold">
+              <Plus className="mr-1 h-3.5 w-3.5" /> {t('masterData.addEntry')}
+            </Button>
+            <RefreshButton onClick={reload} loading={entriesQuery.loading || keysQuery.loading} />
+          </div>
 
           <DataList
-            items={masterEntries}
+            items={visibleEntries}
             keyOf={(e) => e.code}
             loading={entriesQuery.loading}
-            emptyText="No entries found"
+            emptyText={t('masterData.empty')}
             renderCard={(e) => (
               <div className="flex items-start justify-between gap-2">
-                <div className="min-w-0">
-                  <div className="truncate text-sm font-semibold text-foreground">{e.label}</div>
+                <div className="min-w-0 space-y-1">
+                  <div className={cn('truncate text-sm font-semibold', e.isActive ? 'text-foreground' : 'text-muted-foreground line-through')}>{e.label}</div>
                   <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
-                    <span className="truncate font-mono font-semibold">{e.code}</span>
-                    <span className="tabular-nums">Sort {e.sortOrder}</span>
-                    <Badge tone={e.isActive ? 'success' : 'muted'} className="text-[10px] px-1.5 py-0 rounded-[3px]">
-                      {e.isActive ? 'Active' : 'Inactive'}
-                    </Badge>
+                    <span className="truncate font-mono">{e.code}</span>
+                    <span className="tabular-nums">#{e.sortOrder}</span>
                   </div>
+                  {activeSwitch(e)}
                 </div>
-                <button
-                  type="button"
-                  onClick={() => editMaster(e)}
-                  aria-label={t('common.edit')}
-                  className={cn('flex shrink-0 items-center justify-center border border-border hover:bg-muted text-primary', actionSize)}
-                >
-                  <Pencil className={actionIcon} />
-                </button>
+                {rowActions(e)}
               </div>
             )}
             renderTable={() => (
               <Table>
                 <THead>
                   <TR>
-                    <TH className="py-2 px-3 text-xs">Code (System Key)</TH>
-                    <TH className="py-2 px-3 text-xs">Display Label</TH>
-                    <TH className="py-2 px-3 text-xs">Sort Order</TH>
-                    <TH className="py-2 px-3 text-xs">Status</TH>
-                    <TH className="py-2 px-3 text-right text-xs">{t('common.actions')}</TH>
+                    <TH className="w-20 px-3 py-2 text-xs">{t('masterData.sortOrder')}</TH>
+                    <TH className="px-3 py-2 text-xs">{t('masterData.code')}</TH>
+                    <TH className="px-3 py-2 text-xs">{t('masterData.label')}</TH>
+                    <TH className="w-36 px-3 py-2 text-xs">{t('common.status')}</TH>
+                    <TH className="w-24 px-3 py-2 text-right text-xs">{t('common.actions')}</TH>
                   </TR>
                 </THead>
                 <TBody>
-                  {masterEntries.map((e) => (
-                    <TR key={e.code}>
-                      <TD className="py-2 px-3 text-xs font-mono font-semibold">{e.code}</TD>
-                      <TD className="py-2 px-3 text-xs font-medium text-foreground">{e.label}</TD>
-                      <TD className="py-2 px-3 text-xs tabular-nums text-muted-foreground">{e.sortOrder}</TD>
-                      <TD className="py-2 px-3">
-                        <Badge tone={e.isActive ? 'success' : 'muted'} className="text-[10px] px-1.5 py-0 rounded-[3px]">
-                          {e.isActive ? 'Active' : 'Inactive'}
-                        </Badge>
-                      </TD>
-                      <TD className="py-2 px-3 text-right">
-                        <button
-                          type="button"
-                          onClick={() => editMaster(e)}
-                          className="text-xs text-primary font-medium hover:underline"
-                        >
-                          {t('common.edit')}
-                        </button>
-                      </TD>
+                  {visibleEntries.map((e) => (
+                    <TR key={e.code} className={cn(!e.isActive && 'bg-muted/30')}>
+                      <TD className="px-3 py-2 text-xs tabular-nums text-muted-foreground">{e.sortOrder}</TD>
+                      <TD className="px-3 py-2 font-mono text-xs font-semibold">{e.code}</TD>
+                      <TD className={cn('px-3 py-2 text-xs font-medium', e.isActive ? 'text-foreground' : 'text-muted-foreground')}>{e.label}</TD>
+                      <TD className="px-3 py-2">{activeSwitch(e)}</TD>
+                      <TD className="px-3 py-2 text-right">{rowActions(e)}</TD>
                     </TR>
                   ))}
                 </TBody>
               </Table>
             )}
           />
-        </div>
-      )}
-
-      {/* MENUS VIEW */}
-      {activeTab === 'menu' && (
-        <div className="space-y-3">
-          <FilterBar
-            filters={(layout: FilterLayout) => (
-              <div className={cn('flex gap-2', layout === 'sheet' ? 'flex-col gap-1' : 'items-center')}>
-                <span className="text-xs font-semibold text-foreground">Filter Surface:</span>
-                <Select value={menuSurface} onValueChange={setMenuSurface}>
-                  <SelectTrigger className={filterControlClass(layout, 'w-36')}>
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="all">All Surfaces</SelectItem>
-                    <SelectItem value="0">Admin Web (0)</SelectItem>
-                    <SelectItem value="1">Mobile App (1)</SelectItem>
-                    <SelectItem value="2">Gate / Staff (2)</SelectItem>
-                  </SelectContent>
-                </Select>
-              </div>
-            )}
-            activeCount={menuSurface !== 'all' ? 1 : 0}
-            onReset={() => setMenuSurface('all')}
-            trailing={(
-              <div className="flex items-center gap-2">
-                <Button
-                  type="button"
-                  onClick={() => setMenuDialogState({ open: true, item: null })}
-                  className={toolbarBtn}
-                >
-                  <Plus className="mr-1 h-3.5 w-3.5" /> Add Menu Item
-                </Button>
-                <RefreshButton onClick={() => { menuItems.invalidate(); setMenuReloadKey((r) => r + 1); }} loading={menuQuery.loading} />
-              </div>
-            )}
-          />
-
-          <DataList
-            items={menuList}
-            keyOf={(m) => m.id}
-            loading={menuQuery.loading}
-            emptyText="No menu items found"
-            renderCard={(m) => (
-              <>
-                <div className="flex items-start justify-between gap-2">
-                  <div className="min-w-0">
-                    <div className="truncate text-sm font-semibold text-foreground">{m.label}</div>
-                    <div className="truncate font-mono text-xs text-muted-foreground">{m.key}</div>
-                  </div>
-                  {menuActions(m)}
-                </div>
-                <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
-                  <span className="truncate font-mono">{m.route || EMPTY}</span>
-                  <span className="font-mono">{m.icon || EMPTY}</span>
-                  <span className="flex items-center gap-1">
-                    {m.showInSidebar ? <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600" /> : <XCircle className="h-3.5 w-3.5 text-muted-foreground" />}
-                    Sidebar
-                  </span>
-                  <Badge tone="default" className="text-[10px] px-1.5 py-0 rounded-[3px]">{surfaceLabel(m.surface)}</Badge>
-                  <Badge tone={m.isActive ? 'success' : 'muted'} className="text-[10px] px-1.5 py-0 rounded-[3px]">
-                    {m.isActive ? 'Active' : 'Inactive'}
-                  </Badge>
-                </div>
-              </>
-            )}
-            renderTable={() => (
-              <Table>
-                <THead>
-                  <TR>
-                    <TH className="py-2 px-3 text-xs">Menu Key</TH>
-                    <TH className="py-2 px-3 text-xs">Label</TH>
-                    <TH className="py-2 px-3 text-xs">Icon</TH>
-                    <TH className="py-2 px-3 text-xs">Route</TH>
-                    <TH className="py-2 px-3 text-xs">Surface</TH>
-                    <TH className="py-2 px-3 text-xs">Sidebar</TH>
-                    <TH className="py-2 px-3 text-xs">Status</TH>
-                    <TH className="py-2 px-3 text-right text-xs">{t('common.actions')}</TH>
-                  </TR>
-                </THead>
-                <TBody>
-                  {menuList.map((m) => (
-                    <TR key={m.id}>
-                      <TD className="py-2 px-3 text-xs font-mono font-semibold">{m.key}</TD>
-                      <TD className="py-2 px-3 text-xs font-medium text-foreground">{m.label}</TD>
-                      <TD className="py-2 px-3 text-xs text-muted-foreground font-mono">{m.icon || EMPTY}</TD>
-                      <TD className="py-2 px-3 text-xs text-muted-foreground font-mono">{m.route || EMPTY}</TD>
-                      <TD className="py-2 px-3 text-xs">
-                        <Badge tone="default" className="text-[10px] px-1.5 py-0 rounded-[3px]">
-                          {surfaceLabel(m.surface)}
-                        </Badge>
-                      </TD>
-                      <TD className="py-2 px-3 text-xs">
-                        {m.showInSidebar ? <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600" /> : <XCircle className="h-3.5 w-3.5 text-muted-foreground" />}
-                      </TD>
-                      <TD className="py-2 px-3">
-                        <Badge tone={m.isActive ? 'success' : 'muted'} className="text-[10px] px-1.5 py-0 rounded-[3px]">
-                          {m.isActive ? 'Active' : 'Inactive'}
-                        </Badge>
-                      </TD>
-                      <TD className="py-2 px-3 text-right">{menuActions(m)}</TD>
-                    </TR>
-                  ))}
-                </TBody>
-              </Table>
-            )}
-          />
-        </div>
-      )}
+        </section>
+      </div>
 
       <ConfirmDialog
-        open={!!confirmDeleteId}
+        open={!!confirmDelete}
         tone="danger"
-        busy={deleteBusy}
-        title="Are you sure you want to delete this menu item?"
+        busy={!!confirmDelete && busyCode === confirmDelete.code}
+        title={t('masterData.deleteConfirm')}
+        description={confirmDelete ? `${selectedKey} · ${confirmDelete.code} (${confirmDelete.label})` : undefined}
         confirmLabel={t('common.delete')}
         cancelLabel={t('common.cancel')}
-        onConfirm={() => void deleteMenuItem()}
-        onClose={() => { if (!deleteBusy) setConfirmDeleteId(null); }}
+        onConfirm={() => void deleteEntry()}
+        onClose={() => { if (!busyCode) setConfirmDelete(null); }}
       />
 
-      {/* Add Master Data Entry Dialog */}
-      {masterDialogState.open ? (
+      {dialog.open ? (
         <AddMasterEntryDialog
-          open={masterDialogState.open}
+          open
           listKey={selectedKey}
-          initialCode={masterDialogState.initialCode}
-          initialLabel={masterDialogState.initialLabel}
-          initialSortOrder={masterDialogState.initialSortOrder}
-          initialIsActive={masterDialogState.initialIsActive}
-          onClose={() => setMasterDialogState({ open: false })}
+          entry={dialog.entry}
+          nextSortOrder={nextSortOrder}
+          onClose={() => setDialog({ open: false, entry: null })}
           onSaved={(savedKey) => {
-            setSelectedKey(savedKey);
-            setMasterReloadKey((r) => r + 1);
+            if (savedKey !== selectedKey) selectKey(savedKey);
+            setReloadKey((r) => r + 1);
           }}
         />
       ) : null}
-
-      {/* Add / Edit Menu Item Dialog */}
-      {menuDialogState.open ? (
-        <MenuItemDialog
-          open={menuDialogState.open}
-          item={menuDialogState.item}
-          onClose={() => setMenuDialogState({ open: false, item: null })}
-          onSaved={() => setMenuReloadKey((r) => r + 1)}
-        />
-      ) : null}
     </PageShell>
+  );
+}
+
+/** Small on/off switch for a row's active flag. */
+function ActiveSwitch({ checked, busy, label, onToggle }: { checked: boolean; busy: boolean; label: string; onToggle: () => void }) {
+  return (
+    <button type="button" role="switch" aria-checked={checked} aria-label={label} disabled={busy} onClick={onToggle}
+      className="group inline-flex items-center gap-2 disabled:opacity-60">
+      <span className={cn('relative inline-flex h-4 w-7 shrink-0 items-center rounded-full transition-colors',
+        checked ? 'bg-emerald-600' : 'bg-slate-300 dark:bg-slate-700')}>
+        <span className={cn('absolute h-3 w-3 rounded-full bg-white shadow-sm transition-transform',
+          checked ? 'translate-x-3.5' : 'translate-x-0.5')} />
+      </span>
+      <span className={cn('text-[11px] font-medium', checked ? 'text-emerald-700 dark:text-emerald-400' : 'text-muted-foreground')}>{label}</span>
+    </button>
   );
 }
 

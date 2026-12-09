@@ -101,7 +101,6 @@ export interface BillListFilters {
   status?: string;
   unitId?: string;
   communityId?: string;
-  organizationId?: string;
   periodYear?: number;
   periodMonth?: number;
   /** Only bills with money still due (unpaid or partly paid). */
@@ -190,7 +189,6 @@ export interface MaintenanceExpenseAttachment {
 
 export interface MaintenanceExpenseBody {
   communityId?: string;
-  organizationId?: string;
   direction: string;
   category: string;
   title: string;
@@ -225,7 +223,6 @@ export class MaintenanceBillingClient {
       status: filters.status,
       unitId: filters.unitId,
       communityId: filters.communityId,
-      organizationId: filters.organizationId,
       periodYear: filters.periodYear,
       periodMonth: filters.periodMonth,
       pendingOnly: filters.pendingOnly ? true : undefined,
@@ -262,13 +259,13 @@ export class MaintenanceBillingClient {
     return this.api.post<MaintenancePayment>('/api/v1/maintenance-payments/submit', { body });
   }
 
-  collectionSummary(communityId?: string, organizationId?: string, options?: { signal?: AbortSignal }): Promise<MaintenanceCollectionSummary> {
-    const qs = buildQuery({ communityId, organizationId });
+  collectionSummary(communityId?: string, options?: { signal?: AbortSignal }): Promise<MaintenanceCollectionSummary> {
+    const qs = buildQuery({ communityId });
     return this.api.get<MaintenanceCollectionSummary>(`/api/v1/maintenance-bills/collection-summary${qs}`, options);
   }
 
-  listCharges(communityId?: string, organizationId?: string, options?: { signal?: AbortSignal }): Promise<MaintenanceCharge[]> {
-    const qs = buildQuery({ communityId, organizationId });
+  listCharges(communityId?: string, options?: { signal?: AbortSignal }): Promise<MaintenanceCharge[]> {
+    const qs = buildQuery({ communityId });
     return this.api.get<MaintenanceCharge[]>(`/api/v1/maintenance-charges${qs}`, options);
   }
 
@@ -284,8 +281,8 @@ export class MaintenanceBillingClient {
     return this.api.delete<MaintenanceCharge>(`/api/v1/maintenance-charges/${id}`);
   }
 
-  listExpenses(communityId?: string, organizationId?: string, options?: { signal?: AbortSignal }): Promise<MaintenanceExpense[]> {
-    const qs = buildQuery({ communityId, organizationId });
+  listExpenses(communityId?: string, options?: { signal?: AbortSignal }): Promise<MaintenanceExpense[]> {
+    const qs = buildQuery({ communityId });
     return this.api.get<MaintenanceExpense[]>(`/api/v1/maintenance-expenses${qs}`, options);
   }
 
@@ -301,8 +298,8 @@ export class MaintenanceBillingClient {
     return this.api.delete<{ id: string }>(`/api/v1/maintenance-expenses/${id}`);
   }
 
-  listPendingPayments(communityId?: string, organizationId?: string, options?: { signal?: AbortSignal }): Promise<PendingPayment[]> {
-    const qs = buildQuery({ communityId, organizationId });
+  listPendingPayments(communityId?: string, options?: { signal?: AbortSignal }): Promise<PendingPayment[]> {
+    const qs = buildQuery({ communityId });
     return this.api.get<PendingPayment[]>(`/api/v1/maintenance-payments/pending${qs}`, options);
   }
 

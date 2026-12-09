@@ -1,8 +1,12 @@
 import type { ApiResult, ErrorCode } from './types';
 import type { TokenStore } from './tokenStore';
 import { ApiRequestError } from './errors';
+import { safeStorage } from '@shared/lib/storage';
 
 const CORRELATION_ID_HEADER = 'X-Correlation-Id';
+/** Session society picked in the admin header; sent on every call so the API scopes a super admin to it. */
+const SESSION_ORG_HEADER = 'X-Organization-Id';
+export const SESSION_ORG_STORAGE_KEY = 'aanganos.sessionOrg';
 
 export type HttpMethod = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
 
@@ -52,6 +56,12 @@ export class ApiClient {
 
   async request<T>(method: HttpMethod, path: string, options: RequestOptions = {}): Promise<T> {
     const correlationId = options.correlationId ?? newCorrelationId();
+    // The access token is short-lived; after the app sat idle for hours it has always expired.
+    // Refresh it first instead of paying for a guaranteed 401 → refresh → retry on every startup call.
+    if (!options.anonymous && this.refreshToken && isExpired(this.tokenStore.getAccessToken())) {
+      // Failure here is handled by the normal 401 path below.
+      await this.tryRefresh().catch(() => null);
+    }
     try {
       return await this.send<T>(method, path, options, correlationId);
     } catch (err) {
@@ -93,6 +103,8 @@ export class ApiClient {
     if (!options.anonymous) {
       const token = this.tokenStore.getAccessToken();
       if (token) headers.Authorization = `Bearer ${token}`;
+      const sessionOrg = safeStorage.get(SESSION_ORG_STORAGE_KEY);
+      if (sessionOrg) headers[SESSION_ORG_HEADER] = sessionOrg;
     }
 
     const controller = new AbortController();
@@ -234,6 +246,19 @@ async function nativeFailureReason(baseUrl: string, cause: unknown): Promise<str
   } catch (e) {
     const err = e as { code?: string; message?: string };
     return [err.code, err.message].filter(Boolean).join(': ').slice(0, 160) || 'unknown native error';
+  }
+}
+
+/** True when the JWT's `exp` is past (or within 30 s). Unreadable tokens count as not expired. */
+function isExpired(token: string | null): boolean {
+  if (!token) return false;
+  try {
+    const part = token.split('.')[1];
+    if (!part) return false;
+    const payload = JSON.parse(atob(part.replace(/-/g, '+').replace(/_/g, '/'))) as { exp?: number };
+    return typeof payload.exp === 'number' && payload.exp * 1000 - 30_000 <= Date.now();
+  } catch {
+    return false;
   }
 }
 

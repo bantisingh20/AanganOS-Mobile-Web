@@ -8,39 +8,49 @@ import { EntitySelect } from '@shared/components/form/EntitySelect';
 import { maintenanceBilling, units } from '@shared/services';
 import { useAsync } from '@shared/lib/hooks/useAsync';
 import { withToast } from '@shared/lib/withToast';
-import { makeCommunityFetch, resolveCommunityLabel } from '@shared/lib/entityFetchers';
+import { useFormState } from '@shared/lib/hooks/useFormState';
+import { fetchCommunityPage, resolveCommunityLabel } from '@shared/lib/entityFetchers';
 import { unitLabel } from '@shared/lib/unitLabel';
+
+interface BulkChargeForm {
+  targetCommunityId: string;
+  applyToAll: boolean;
+  selected: Set<string>;
+  amount: string;
+  label: string;
+  isActive: boolean;
+}
+
+const EMPTY_FORM: BulkChargeForm = {
+  targetCommunityId: '',
+  applyToAll: false,
+  selected: new Set(),
+  amount: '',
+  label: '',
+  isActive: true,
+};
 
 export function BulkSetChargeDialog({
   open,
   communityId,
-  organizationId,
   onClose,
   onDone,
 }: {
   open: boolean;
   communityId?: string;
-  organizationId?: string;
   onClose: () => void;
   onDone: () => void;
 }) {
   const { t } = useTranslation();
-  const [targetCommunityId, setTargetCommunityId] = useState(communityId ?? '');
-  const [applyToAll, setApplyToAll] = useState(false);
-  const [selected, setSelected] = useState<Set<string>>(new Set());
-  const [amount, setAmount] = useState('');
-  const [label, setLabel] = useState('');
-  const [isActive, setIsActive] = useState(true);
+  const form = useFormState<BulkChargeForm>({ ...EMPTY_FORM, targetCommunityId: communityId ?? '' });
+  const { values } = form;
+  const { targetCommunityId, applyToAll, selected, amount, label, isActive } = values;
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
     if (!open) return;
-    setTargetCommunityId(communityId ?? '');
-    setApplyToAll(false);
-    setSelected(new Set());
-    setAmount('');
-    setLabel('');
-    setIsActive(true);
+    form.reset({ ...EMPTY_FORM, targetCommunityId: communityId ?? '', selected: new Set() });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, communityId]);
 
   const unitsQuery = useAsync(
@@ -57,12 +67,10 @@ export function BulkSetChargeDialog({
   );
 
   const toggleUnit = (id: string) => {
-    setSelected((prev) => {
-      const next = new Set(prev);
-      if (next.has(id)) next.delete(id);
-      else next.add(id);
-      return next;
-    });
+    const next = new Set(selected);
+    if (next.has(id)) next.delete(id);
+    else next.add(id);
+    form.setField('selected', next);
   };
 
   const amountNum = Number.parseFloat(amount);
@@ -96,16 +104,15 @@ export function BulkSetChargeDialog({
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 pt-1">
         {!communityId ? (
           <div className="sm:col-span-2">
-            <label className="mb-1 block text-xs font-medium text-foreground">{t('billing.community')} *</label>
+            <label className="mb-1 block text-xs font-medium text-foreground">{t('common.community')} *</label>
             <EntitySelect
               value={targetCommunityId || null}
               onChange={(v) => {
-                setTargetCommunityId(v ?? '');
-                setSelected(new Set());
+                form.setFields({ targetCommunityId: v ?? '', selected: new Set() });
               }}
-              fetchPage={makeCommunityFetch(organizationId)}
+              fetchPage={fetchCommunityPage}
               resolveLabel={resolveCommunityLabel}
-              placeholder={t('billing.selectCommunity')}
+              placeholder={t('common.selectCommunity')}
               className="[&>button]:h-9 [&>button]:rounded-[4px] [&>button]:text-xs [&>button]:px-3"
             />
           </div>
@@ -114,7 +121,7 @@ export function BulkSetChargeDialog({
           <input
             type="checkbox"
             checked={applyToAll}
-            onChange={(e) => setApplyToAll(e.target.checked)}
+            onChange={(e) => form.setField('applyToAll', e.target.checked)}
             className="h-3.5 w-3.5 rounded border-input accent-primary"
           />
           {t('billing.applyToAll', { count: unitItems.length })}
@@ -149,8 +156,7 @@ export function BulkSetChargeDialog({
             type="number"
             min={0}
             step="0.01"
-            value={amount}
-            onChange={(e) => setAmount(e.target.value)}
+            {...form.bind('amount')}
             placeholder={t('billing.amountPlaceholder')}
             className="h-9 text-xs rounded-[4px]"
           />
@@ -158,8 +164,7 @@ export function BulkSetChargeDialog({
         <div>
           <label className="mb-1 block text-xs font-medium text-foreground">{t('billing.chargeLabel')}</label>
           <Input
-            value={label}
-            onChange={(e) => setLabel(e.target.value)}
+            {...form.bind('label')}
             placeholder={t('billing.chargeLabelPlaceholder')}
             maxLength={200}
             className="h-9 text-xs rounded-[4px]"
@@ -169,10 +174,10 @@ export function BulkSetChargeDialog({
           <input
             type="checkbox"
             checked={isActive}
-            onChange={(e) => setIsActive(e.target.checked)}
+            onChange={(e) => form.setField('isActive', e.target.checked)}
             className="h-3.5 w-3.5 rounded border-input accent-primary"
           />
-          {t('billing.active')}
+          {t('common.active')}
         </label>
       </div>
       <div className="mt-5 pt-3.5 border-t border-border/70 flex items-center justify-end gap-2.5">

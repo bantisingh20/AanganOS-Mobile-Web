@@ -44,6 +44,18 @@ export class MasterDataClient {
     this.cache.set(cacheKey, Promise.resolve(entries.slice().sort((a, b) => a.sortOrder - b.sortOrder)));
   }
 
+  /** Admin view: active AND inactive entries, never cached. */
+  async listAll(listKey: string, options?: { signal?: AbortSignal }): Promise<MasterDataEntry[]> {
+    const data = await this.api.get<PagedData<MasterDataEntry>>(
+      `/api/v1/master-data/${encodeURIComponent(listKey)}?pageSize=200&includeInactive=true`, options);
+    return (data.items ?? []).slice().sort((a, b) => a.sortOrder - b.sortOrder);
+  }
+
+  async remove(listKey: string, code: string): Promise<void> {
+    await this.api.delete(`/api/v1/master-data/${encodeURIComponent(listKey)}/${encodeURIComponent(code)}`);
+    this.invalidate(listKey);
+  }
+
   listKeys(options?: { signal?: AbortSignal }): Promise<string[]> {
     return this.api.get<string[]>('/api/v1/master-data-keys', options);
   }

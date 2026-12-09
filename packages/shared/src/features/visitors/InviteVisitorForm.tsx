@@ -5,6 +5,7 @@ import { useTranslation } from 'react-i18next';
 import { gate, masterData, onboarding } from '@shared/services';
 import { compressImageToDataUrl } from '@shared/lib/image';
 import { useAsync, useAsyncAction } from '@shared/lib/hooks/useAsync';
+import { useFormState } from '@shared/lib/hooks/useFormState';
 import type { CreateVisitPassResult } from '@shared/api/gate';
 import { TextField } from '@shared/components/form/TextField';
 import { PhoneField } from '@shared/components/form/PhoneField';
@@ -36,6 +37,33 @@ function dayNoonIso(dateStr: string): string {
   return new Date(`${dateStr}T12:00:00`).toISOString();
 }
 
+interface InviteVisitorFormValues {
+  unitId: string | null;
+  name: string;
+  phone: string;
+  email: string;
+  whom: string;
+  persons: string;
+  vehicleType: string | null;
+  vehicle: string;
+  visitDate: string;
+  validUntil: string;
+}
+
+// Dates are filled in per use (todayPlus) so they are never stale.
+const EMPTY_FORM: InviteVisitorFormValues = {
+  unitId: null,
+  name: '',
+  phone: '',
+  email: '',
+  whom: '',
+  persons: '1',
+  vehicleType: null,
+  vehicle: '',
+  visitDate: '',
+  validUntil: '',
+};
+
 export function InviteVisitorForm({
   units,
   residentId,
@@ -50,16 +78,14 @@ export function InviteVisitorForm({
   const { t } = useTranslation();
 
   const soleUnitId = units.length === 1 ? units[0]!.unitId : null;
-  const [unitId, setUnitId] = useState<string | null>(soleUnitId);
-  const [name, setName] = useState('');
-  const [phone, setPhone] = useState('');
-  const [email, setEmail] = useState('');
-  const [whom, setWhom] = useState('');
-  const [persons, setPersons] = useState('1');
-  const [vehicleType, setVehicleType] = useState<string | null>(null);
-  const [vehicle, setVehicle] = useState('');
-  const [visitDate, setVisitDate] = useState(todayPlus(0));
-  const [validUntil, setValidUntil] = useState(todayPlus(1));
+  const form = useFormState<InviteVisitorFormValues>({
+    ...EMPTY_FORM,
+    unitId: soleUnitId,
+    visitDate: todayPlus(0),
+    validUntil: todayPlus(1),
+  });
+  const { values } = form;
+  const { unitId, name, phone, email, whom, persons, vehicleType, vehicle, visitDate, validUntil } = values;
   const [photoFile, setPhotoFile] = useState<File | null>(null);
   const [photoPreview, setPhotoPreview] = useState<string | null>(null);
   const [uploadError, setUploadError] = useState<string | null>(null);
@@ -131,8 +157,11 @@ export function InviteVisitorForm({
   const valid = !!selectedUnit && name.trim().length > 0 && !!validUntil;
 
   const reset = () => {
-    setName(''); setPhone(''); setEmail(''); setWhom(''); setPersons('1');
-    setVehicleType(null); setVehicle(''); setVisitDate(todayPlus(0)); setValidUntil(todayPlus(1));
+    // The selected unit is kept for the next pass.
+    form.setFields({
+      name: '', phone: '', email: '', whom: '', persons: '1',
+      vehicleType: null, vehicle: '', visitDate: todayPlus(0), validUntil: todayPlus(1),
+    });
     setPhotoFile(null); setPhotoPreview(null); setUploadError(null); setResult(null); setQrDataUrl(null);
     setCopied(false);
     create.reset();
@@ -346,26 +375,26 @@ export function InviteVisitorForm({
       </div>
 
       {units.length > 1 ? (
-        <SelectField label={t('myVisitors.hostUnit')} required value={effectiveUnitId} options={unitOptions} placeholder={t('myVisitors.selectUnit')} onChange={setUnitId} />
+        <SelectField label={t('common.unit')} required value={effectiveUnitId} options={unitOptions} placeholder={t('myVisitors.selectUnit')} onChange={(v) => form.setField('unitId', v)} />
       ) : null}
 
-      <TextField label={t('myVisitors.visitorName')} requiredMark value={name} onChange={(e) => setName(e.target.value)} placeholder={t('myVisitors.visitorNamePlaceholder')} />
-      <PhoneField label={t('myVisitors.phone')} value={phone} onChange={setPhone} />
-      <TextField label={t('myVisitors.email')} type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder={t('myVisitors.emailPlaceholder')} />
-      <TextField label={t('myVisitors.whomToMeet')} value={whom} onChange={(e) => setWhom(e.target.value)} placeholder={t('myVisitors.whomToMeetPlaceholder')} />
-      <TextField label={t('myVisitors.persons')} type="number" value={persons} onChange={(e) => setPersons(e.target.value)} placeholder="1" />
+      <TextField label={t('myVisitors.visitorName')} requiredMark {...form.bind('name')} placeholder={t('common.fullName')} />
+      <PhoneField label={t('myVisitors.phone')} value={phone} onChange={(v) => form.setField('phone', v)} />
+      <TextField label={t('common.email')} type="email" {...form.bind('email')} placeholder={t('common.emailPlaceholder')} />
+      <TextField label={t('myVisitors.whomToMeet')} {...form.bind('whom')} placeholder={t('myVisitors.whomToMeetPlaceholder')} />
+      <TextField label={t('myVisitors.persons')} type="number" {...form.bind('persons')} placeholder="1" />
 
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-        <SelectField label={t('myVisitors.vehicleType')} value={vehicleType} options={vehicleOptions} placeholder={t('myVisitors.selectVehicleType')} onChange={setVehicleType} />
-        <TextField label={t('myVisitors.vehicleNumber')} value={vehicle} onChange={(e) => setVehicle(e.target.value)} placeholder={t('myVisitors.vehicleNumberPlaceholder')} />
+        <SelectField label={t('myVisitors.vehicleType')} value={vehicleType} options={vehicleOptions} placeholder={t('myVisitors.selectVehicleType')} onChange={(v) => form.setField('vehicleType', v)} />
+        <TextField label={t('common.vehicleNumber')} {...form.bind('vehicle')} placeholder={t('myVisitors.vehicleNumberPlaceholder')} />
       </div>
 
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
         <Field label={t('myVisitors.visitDate')}>
-          <input type="date" value={visitDate} onChange={(e) => setVisitDate(e.target.value)} className="h-12 w-full rounded-xl border border-input bg-card px-3 text-base outline-none focus-visible:ring-1 focus-visible:ring-ring" />
+          <input type="date" {...form.bind('visitDate')} className="h-12 w-full rounded-xl border border-input bg-card px-3 text-base outline-none focus-visible:ring-1 focus-visible:ring-ring" />
         </Field>
         <Field label={t('myVisitors.validUntil')} required>
-          <input type="date" value={validUntil} onChange={(e) => setValidUntil(e.target.value)} className="h-12 w-full rounded-xl border border-input bg-card px-3 text-base outline-none focus-visible:ring-1 focus-visible:ring-ring" />
+          <input type="date" {...form.bind('validUntil')} className="h-12 w-full rounded-xl border border-input bg-card px-3 text-base outline-none focus-visible:ring-1 focus-visible:ring-ring" />
         </Field>
       </div>
 

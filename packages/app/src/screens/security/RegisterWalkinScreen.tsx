@@ -5,12 +5,25 @@ import { gate, masterData, residents, communities } from '@shared/services';
 import type { Unit } from '@shared/api/units';
 import type { RegisterWalkInResult } from '@shared/api/gate';
 import { useAsync, useAsyncAction } from '@shared/lib/hooks/useAsync';
+import { useFormState } from '@shared/lib/hooks/useFormState';
 import { PageShell } from '@shared/components/layout';
 import { TextField } from '@shared/components/form/TextField';
 import { SelectField, type SelectOption } from '@shared/components/form/SelectField';
 import { PrimaryButton } from '@shared/components/form/PrimaryButton';
 import { UnitSearchField } from '@shared/components/form/UnitSearchField';
 import { compressImageToDataUrl } from '@shared/lib/image';
+
+interface WalkinForm {
+  unit: Unit | null;
+  name: string;
+  phone: string;
+  category: string;
+  vehicleNumber: string;
+  whomToMeet: string;
+  purpose: string;
+}
+
+const EMPTY_FORM: WalkinForm = { unit: null, name: '', phone: '', category: '', vehicleNumber: '', whomToMeet: '', purpose: '' };
 
 export function RegisterWalkinScreen() {
   const { t } = useTranslation();
@@ -34,13 +47,8 @@ export function RegisterWalkinScreen() {
     }
   }, [defaultCommunityId, selectedCommunityId]);
 
-  const [unit, setUnit] = useState<Unit | null>(null);
-  const [name, setName] = useState('');
-  const [phone, setPhone] = useState('');
-  const [category, setCategory] = useState('');
-  const [vehicleNumber, setVehicleNumber] = useState('');
-  const [whomToMeet, setWhomToMeet] = useState('');
-  const [purpose, setPurpose] = useState('');
+  const form = useFormState<WalkinForm>(EMPTY_FORM);
+  const { unit, name, phone, category, vehicleNumber, whomToMeet, purpose } = form.values;
   const [photoFile, setPhotoFile] = useState<File | null>(null);
   const [photoPreview, setPhotoPreview] = useState<string | null>(null);
   const [uploadError, setUploadError] = useState<string | null>(null);
@@ -70,7 +78,7 @@ export function RegisterWalkinScreen() {
 
   const onCommunityChange = (val: string) => {
     setSelectedCommunityId(val);
-    setUnit(null); // Clear unit when community changes
+    form.setField('unit', null); // Clear unit when community changes
   };
 
   const onPickPhoto = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -110,13 +118,7 @@ export function RegisterWalkinScreen() {
 
   const reset = () => {
     setResult(null);
-    setUnit(null);
-    setName('');
-    setPhone('');
-    setCategory('');
-    setVehicleNumber('');
-    setWhomToMeet('');
-    setPurpose('');
+    form.reset();
     setPhotoFile(null);
     setPhotoPreview(null);
     setUploadError(null);
@@ -214,53 +216,49 @@ export function RegisterWalkinScreen() {
           placeholder={t('registerWalkin.unitPlaceholder')}
           communityId={selectedCommunityId}
           value={unit}
-          onSelect={setUnit}
+          onSelect={(u) => form.setField('unit', u)}
           required
         />
 
         <TextField
           label={t('registerWalkin.name')}
           requiredMark
-          value={name}
-          onChange={(e) => setName(e.target.value)}
+          {...form.bind('name')}
           placeholder={t('registerWalkin.namePlaceholder')}
         />
 
         <TextField
-          label={t('registerWalkin.phone')}
-          value={phone}
-          onChange={(e) => setPhone(e.target.value)}
-          placeholder={t('registerWalkin.phonePlaceholder')}
+          label={t('common.phone')}
+          {...form.bind('phone')}
+          placeholder={t('common.mobileNumber')}
           inputMode="tel"
         />
 
         <SelectField
-          label={t('registerWalkin.category')}
+          label={t('common.category')}
           required
           value={category}
           options={catOptions}
-          placeholder={t('registerWalkin.selectCategory')}
-          onChange={setCategory}
+          placeholder={t('common.selectCategory')}
+          onChange={(v) => form.setField('category', v)}
         />
 
         <TextField
           label={t('registerWalkin.whomToMeet')}
-          value={whomToMeet}
-          onChange={(e) => setWhomToMeet(e.target.value)}
+          {...form.bind('whomToMeet')}
           placeholder={t('registerWalkin.whomToMeetPlaceholder')}
         />
 
         <TextField
-          label={t('registerWalkin.vehicle')}
+          label={t('common.vehicleNumber')}
           value={vehicleNumber}
-          onChange={(e) => setVehicleNumber(e.target.value.toUpperCase())}
+          onChange={(e) => form.setField('vehicleNumber', e.target.value.toUpperCase())}
           placeholder={t('registerWalkin.vehiclePlaceholder')}
         />
 
         <TextField
           label={t('registerWalkin.purpose')}
-          value={purpose}
-          onChange={(e) => setPurpose(e.target.value)}
+          {...form.bind('purpose')}
           placeholder={t('registerWalkin.purposePlaceholder')}
         />
 

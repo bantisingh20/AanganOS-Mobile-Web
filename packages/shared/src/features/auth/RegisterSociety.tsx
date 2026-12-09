@@ -10,6 +10,7 @@ import { PrimaryButton } from '@shared/components/form/PrimaryButton';
 import { onboarding } from '@shared/services';
 import { toFormError, type FormErrorView } from '@shared/api/errors';
 import { countryFromValue, validatePhoneNumber } from '@shared/lib/countries';
+import { useFormState } from '@shared/lib/hooks/useFormState';
 import { validateNewPassword } from './passwordRules';
 import { NO_ERROR } from './useLoginForm';
 
@@ -20,6 +21,32 @@ const PLAN_OPTIONS = [
   { value: '9', label: '9 months' },
   { value: '12', label: '12 months' },
 ];
+
+interface RegisterSocietyForm {
+  organizationName: string;
+  wingsText: string;
+  communityType: string;
+  planMonths: string;
+  floors: string;
+  roomsPerFloor: string;
+  adminName: string;
+  adminPhone: string;
+  adminEmail: string;
+  adminPassword: string;
+}
+
+const EMPTY_FORM: RegisterSocietyForm = {
+  organizationName: '',
+  wingsText: '',
+  communityType: 'apartment_society',
+  planMonths: '12',
+  floors: '',
+  roomsPerFloor: '',
+  adminName: '',
+  adminPhone: '',
+  adminEmail: '',
+  adminPassword: '',
+};
 
 export interface RegisterSocietyProps {
   onSuccess: (message: string) => void;
@@ -44,12 +71,12 @@ export function RegisterSociety({
     { value: 'mixed', label: t('society.typeMixed') },
   ];
 
-  const [organizationName, setOrganizationName] = useState('');
-  const [wingsText, setWingsText] = useState('');
-  const [communityType, setCommunityType] = useState<string>('apartment_society');
-  const [planMonths, setPlanMonths] = useState<string>('12');
-  const [floors, setFloors] = useState('');
-  const [roomsPerFloor, setRoomsPerFloor] = useState('');
+  const form = useFormState<RegisterSocietyForm>(EMPTY_FORM);
+  const { values } = form;
+  const {
+    organizationName, wingsText, communityType, planMonths, floors, roomsPerFloor,
+    adminName, adminPhone, adminEmail, adminPassword,
+  } = values;
 
   const parseWings = (text: string): string[] => {
     const seen = new Set<string>();
@@ -64,10 +91,6 @@ export function RegisterSociety({
     }
     return out;
   };
-  const [adminName, setAdminName] = useState('');
-  const [adminPhone, setAdminPhone] = useState('');
-  const [adminEmail, setAdminEmail] = useState('');
-  const [adminPassword, setAdminPassword] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<FormErrorView>(NO_ERROR);
 
@@ -145,8 +168,7 @@ export function RegisterSociety({
         label={t('society.societyName')}
         icon={Building2}
         size={fieldSize}
-        value={organizationName}
-        onChange={(e) => setOrganizationName(e.target.value)}
+        {...form.bind('organizationName')}
         {...(error.fieldErrors.organizationName ? { error: error.fieldErrors.organizationName } : {})}
         placeholder={t('society.societyPlaceholder')}
         disabled={busy}
@@ -157,18 +179,17 @@ export function RegisterSociety({
           label={t('society.wings')}
           icon={Home}
           size={fieldSize}
-          value={wingsText}
-          onChange={(e) => setWingsText(e.target.value)}
+          {...form.bind('wingsText')}
           {...(error.fieldErrors.wings ? { error: error.fieldErrors.wings } : {})}
           placeholder={t('society.wingsPlaceholder')}
           disabled={busy}
         />
         <SelectField
-          label={t('society.type')}
+          label={t('common.type')}
           size={fieldSize}
           value={communityType}
           options={TYPES}
-          onChange={setCommunityType}
+          onChange={(v) => form.setField('communityType', v)}
           disabled={busy}
         />
       </div>
@@ -182,8 +203,7 @@ export function RegisterSociety({
           inputMode="numeric"
           min={0}
           max={200}
-          value={floors}
-          onChange={(e) => setFloors(e.target.value)}
+          {...form.bind('floors')}
           {...(error.fieldErrors.floors ? { error: error.fieldErrors.floors } : {})}
           placeholder={t('society.floorsPlaceholder')}
           disabled={busy}
@@ -196,8 +216,7 @@ export function RegisterSociety({
           inputMode="numeric"
           min={0}
           max={200}
-          value={roomsPerFloor}
-          onChange={(e) => setRoomsPerFloor(e.target.value)}
+          {...form.bind('roomsPerFloor')}
           {...(error.fieldErrors.roomsPerFloor ? { error: error.fieldErrors.roomsPerFloor } : {})}
           placeholder={t('society.roomsPlaceholder')}
           disabled={busy}
@@ -214,15 +233,14 @@ export function RegisterSociety({
           size={fieldSize}
           value={planMonths}
           options={PLAN_OPTIONS}
-          onChange={setPlanMonths}
+          onChange={(v) => form.setField('planMonths', v)}
           disabled={busy}
         />
         <TextField
           label={t('society.adminName')}
           icon={User}
           size={fieldSize}
-          value={adminName}
-          onChange={(e) => setAdminName(e.target.value)}
+          {...form.bind('adminName')}
           {...(error.fieldErrors.adminName ? { error: error.fieldErrors.adminName } : {})}
           placeholder={t('society.adminNamePlaceholder')}
           disabled={busy}
@@ -234,18 +252,17 @@ export function RegisterSociety({
           size={fieldSize}
           label={t('society.phone')}
           value={adminPhone}
-          onChange={setAdminPhone}
+          onChange={(v) => form.setField('adminPhone', v)}
           {...(error.fieldErrors.adminPhone ? { error: error.fieldErrors.adminPhone } : {})}
           disabled={busy}
           placeholder={t('society.phonePlaceholder')}
         />
         <TextField
-          label={t('society.emailOptional')}
+          label={t('common.email')}
           icon={Mail}
           size={fieldSize}
           type="email"
-          value={adminEmail}
-          onChange={(e) => setAdminEmail(e.target.value)}
+          {...form.bind('adminEmail')}
           {...(error.fieldErrors.adminEmail ? { error: error.fieldErrors.adminEmail } : {})}
           placeholder={t('society.emailPlaceholder')}
           disabled={busy}
@@ -256,7 +273,7 @@ export function RegisterSociety({
         label={t('society.adminPassword')}
         size={fieldSize}
         value={adminPassword}
-        onChange={setAdminPassword}
+        onChange={(v) => form.setField('adminPassword', v)}
         {...(error.fieldErrors.adminPassword ? { error: error.fieldErrors.adminPassword } : {})}
         disabled={busy}
         placeholder={t('society.passwordPlaceholder')}

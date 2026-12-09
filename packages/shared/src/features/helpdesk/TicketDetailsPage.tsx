@@ -185,7 +185,7 @@ function TicketDetails({ ticketId: propId, title, listPath = '/helpdesk', onBack
             </div>
           </div>
 
-          <Section title={t('myTickets.description')} icon={<FileText className="h-4 w-4" />}>
+          <Section title={t('common.description')} icon={<FileText className="h-4 w-4" />}>
             <p className="whitespace-pre-wrap text-sm leading-relaxed">{ticket.description}</p>
           </Section>
 

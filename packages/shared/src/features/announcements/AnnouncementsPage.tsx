@@ -22,7 +22,7 @@ import { usePermission } from '@shared/lib/hooks/usePermission';
 import { useListState } from '@shared/lib/hooks/useListState';
 import { tryToast } from '@shared/lib/withToast';
 import { EMPTY, formatDate } from '@shared/lib/format';
-import { fetchOrgPage, makeCommunityFetch, resolveOrgLabel, resolveCommunityLabel } from '@shared/lib/entityFetchers';
+import { fetchCommunityPage, resolveCommunityLabel } from '@shared/lib/entityFetchers';
 import { cn } from '@shared/lib/utils';
 
 export interface AnnouncementsPageProps {
@@ -63,7 +63,6 @@ function Announcements({ title, permKey, onBack, onSubmitClick }: AnnouncementsP
   const list = useListState();
   const { search, page, pageSize, reloadKey, reload } = list;
   const [selectedCat, setSelectedCat] = useState('all');
-  const [filterOrgId, setFilterOrgId] = useState<string | null>(null);
   const [filterCommunityId, setFilterCommunityId] = useState<string | null>(null);
   const [filterActive, setFilterActive] = useState('all');
 
@@ -156,20 +155,15 @@ function Announcements({ title, permKey, onBack, onSubmitClick }: AnnouncementsP
     </Button>
   );
 
-  const activeFilters = [filterOrgId, filterCommunityId].filter(Boolean).length + (selectedCat !== 'all' ? 1 : 0) + (filterActive !== 'all' ? 1 : 0);
-  const resetFilters = () => { setFilterOrgId(null); setFilterCommunityId(null); setSelectedCat('all'); setFilterActive('all'); list.resetPage(); };
+  const activeFilters = [filterCommunityId].filter(Boolean).length + (selectedCat !== 'all' ? 1 : 0) + (filterActive !== 'all' ? 1 : 0);
+  const resetFilters = () => { setFilterCommunityId(null); setSelectedCat('all'); setFilterActive('all'); list.resetPage(); };
 
   const renderFilters = (layout: FilterLayout) => (
     <>
-      {scope.showOrgFilter && (
-        <EntitySelect className={filterEntityClass(layout, 'w-36')} value={filterOrgId}
-          onChange={(v) => { setFilterOrgId(v); setFilterCommunityId(null); list.resetPage(); }} fetchPage={fetchOrgPage}
-          resolveLabel={resolveOrgLabel} placeholder={t('announcements.filterOrg', { defaultValue: 'All societies' })} />
-      )}
       {scope.showCommunityFilter && (
         <EntitySelect className={filterEntityClass(layout, 'w-36')} value={filterCommunityId}
-          onChange={(v) => { setFilterCommunityId(v); list.resetPage(); }} fetchPage={makeCommunityFetch(filterOrgId)}
-          resolveLabel={resolveCommunityLabel} placeholder={t('announcements.filterCommunity', { defaultValue: 'All wings' })} />
+          onChange={(v) => { setFilterCommunityId(v); list.resetPage(); }} fetchPage={fetchCommunityPage}
+          resolveLabel={resolveCommunityLabel} placeholder={t('common.allCommunities', { defaultValue: 'All wings' })} />
       )}
       <Select value={selectedCat} onValueChange={(v) => { setSelectedCat(v); list.resetPage(); }}>
         <SelectTrigger className={filterControlClass(layout, 'w-32')}><SelectValue /></SelectTrigger>
@@ -237,8 +231,8 @@ function Announcements({ title, permKey, onBack, onSubmitClick }: AnnouncementsP
                 <TH className="w-10 px-2 py-1.5 text-center text-[10.5px] font-semibold">#</TH>
                 <TH className="px-2 py-1.5 text-[10.5px] font-semibold">{t('announcements.colNotice', { defaultValue: 'Notice' })}</TH>
                 {showCommunityCol && <TH className="w-36 px-2 py-1.5 text-[10.5px] font-semibold">{t('announcements.colScope', { defaultValue: 'Scope / Wing' })}</TH>}
-                <TH className="w-28 px-2 py-1.5 text-[10.5px] font-semibold">{t('announcements.colCategory', { defaultValue: 'Category' })}</TH>
-                {isAdmin && <TH className="w-20 px-2 py-1.5 text-[10.5px] font-semibold">{t('announcements.colStatus', { defaultValue: 'Status' })}</TH>}
+                <TH className="w-28 px-2 py-1.5 text-[10.5px] font-semibold">{t('common.category', { defaultValue: 'Category' })}</TH>
+                {isAdmin && <TH className="w-20 px-2 py-1.5 text-[10.5px] font-semibold">{t('common.status', { defaultValue: 'Status' })}</TH>}
                 <TH className="w-24 px-2 py-1.5 text-[10.5px] font-semibold">{t('announcements.colPublished', { defaultValue: 'Published' })}</TH>
                 {(canEdit || canDelete) && <TH className="w-24 px-2 py-1.5 text-right text-[10.5px] font-semibold">{t('common.actions')}</TH>}
               </TR>

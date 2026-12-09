@@ -24,7 +24,6 @@ export interface BillingCommonDialogsProps {
   confirmBusy: boolean;
   canApprovePayment: boolean;
   effectiveCommunityId?: string;
-  effectiveOrgId?: string;
   onCloseGenerating: () => void;
   onCloseCharging: () => void;
   onCloseBulkCharging: () => void;
@@ -46,7 +45,6 @@ export function BillingCommonDialogs({
   confirmBusy,
   canApprovePayment,
   effectiveCommunityId,
-  effectiveOrgId,
   onCloseGenerating,
   onCloseCharging,
   onCloseBulkCharging,
@@ -63,7 +61,6 @@ export function BillingCommonDialogs({
       <GenerateBillsDialog
         open={generating}
         presetCommunityId={effectiveCommunityId}
-        organizationId={effectiveOrgId}
         onClose={onCloseGenerating}
         onDone={() => {
           onCloseGenerating();
@@ -85,7 +82,6 @@ export function BillingCommonDialogs({
       <SetChargeDialog
         open={charging}
         communityId={effectiveCommunityId}
-        organizationId={effectiveOrgId}
         onClose={onCloseCharging}
         onDone={() => {
           onCloseCharging();
@@ -96,7 +92,6 @@ export function BillingCommonDialogs({
       <BulkSetChargeDialog
         open={bulkCharging}
         communityId={effectiveCommunityId}
-        organizationId={effectiveOrgId}
         onClose={onCloseBulkCharging}
         onDone={() => {
           onCloseBulkCharging();
@@ -106,7 +101,6 @@ export function BillingCommonDialogs({
 
       <ApprovalsDialog
         communityId={approvalsCommunityId}
-        organizationId={effectiveOrgId}
         canApprove={canApprovePayment}
         onClose={onCloseApprovals}
         onDone={() => {

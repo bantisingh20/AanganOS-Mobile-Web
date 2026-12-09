@@ -7,6 +7,7 @@ import { PasswordField } from '@shared/components/form/PasswordField';
 import { OtpField } from '@shared/components/form/OtpField';
 import { tryToast } from '@shared/lib/withToast';
 import { useAsync, useAsyncAction } from '@shared/lib/hooks/useAsync';
+import { useFormState } from '@shared/lib/hooks/useFormState';
 import { usePermission } from '@shared/lib/hooks/usePermission';
 import { initials } from '@shared/lib/format';
 import { PageShell } from '@shared/components/layout';
@@ -15,11 +16,26 @@ import { PrimaryButton } from '@shared/components/form/PrimaryButton';
 import { unitLabel } from '@shared/lib/unitLabel';
 
 const STATUS_KEY: Record<string, string> = {
-  verified: 'myProfile.statusVerified',
-  pending: 'myProfile.statusPending',
-  draft: 'myProfile.statusDraft',
-  rejected: 'myProfile.statusRejected',
+  verified: 'common.verified',
+  pending: 'common.pending',
+  draft: 'common.draft',
+  rejected: 'common.rejected',
 };
+
+interface ProfileForm {
+  name: string;
+  email: string;
+}
+
+const EMPTY_PROFILE_FORM: ProfileForm = { name: '', email: '' };
+
+interface PinForm {
+  current: string;
+  pin: string;
+  confirm: string;
+}
+
+const EMPTY_PIN_FORM: PinForm = { current: '', pin: '', confirm: '' };
 
 export function MyProfileScreen() {
   const { t } = useTranslation();
@@ -30,14 +46,15 @@ export function MyProfileScreen() {
 
   const [editing, setEditing] = useState(false);
   const [pinOpen, setPinOpen] = useState(false);
-  const [name, setName] = useState('');
-  const [email, setEmail] = useState('');
+  const form = useFormState<ProfileForm>(EMPTY_PROFILE_FORM);
+  const { name, email } = form.values;
 
+  // `resident` is the fetched record (stable until me.reload()), so this only re-fills after a load.
   useEffect(() => {
     if (resident) {
-      setName(resident.name ?? '');
-      setEmail(resident.email ?? '');
+      form.reset({ name: resident.name ?? '', email: resident.email ?? '' });
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [resident]);
 
   const save = useAsyncAction(async () => {
@@ -47,8 +64,8 @@ export function MyProfileScreen() {
     me.reload();
   });
 
-  const residentTypeLabel = resident?.residentType === 'tenant' ? t('myProfile.tenant') : t('myProfile.owner');
-  const statusLabel = resident ? t(STATUS_KEY[resident.verificationStatus] ?? 'myProfile.statusPending') : '';
+  const residentTypeLabel = resident?.residentType === 'tenant' ? t('common.tenant') : t('common.owner');
+  const statusLabel = resident ? t(STATUS_KEY[resident.verificationStatus] ?? 'common.pending') : '';
 
   return (
     <PageShell
@@ -57,7 +74,7 @@ export function MyProfileScreen() {
       className="space-y-4"
       actions={
         resident && !editing && perm.canEdit ? (
-          <button type="button" onClick={() => setEditing(true)} aria-label={t('myProfile.edit')} className="flex h-10 w-10 items-center justify-center rounded-full hover:bg-white/15">
+          <button type="button" onClick={() => setEditing(true)} aria-label={t('common.edit')} className="flex h-10 w-10 items-center justify-center rounded-full hover:bg-white/15">
             <Pencil className="h-5 w-5" />
           </button>
         ) : undefined
@@ -69,14 +86,14 @@ export function MyProfileScreen() {
           <p className="py-10 text-center text-sm text-muted-foreground">{t('myProfile.notProvided')}</p>
         ) : editing ? (
           <div className="flex flex-col gap-3">
-            <TextField label={t('myProfile.name')} icon={User} value={name} onChange={(e) => setName(e.target.value)} />
-            <TextField label={t('myProfile.email')} icon={Mail} type="email" value={email} onChange={(e) => setEmail(e.target.value)} />
+            <TextField label={t('common.fullName')} icon={User} {...form.bind('name')} />
+            <TextField label={t('common.email')} icon={Mail} type="email" {...form.bind('email')} />
             {save.error ? <p className="text-sm text-destructive">{save.error.message}</p> : null}
             <div className="flex gap-3 pt-1">
-              <button type="button" onClick={() => { setEditing(false); setName(resident.name ?? ''); setEmail(resident.email ?? ''); }} className="h-[52px] flex-1 rounded-xl border-2 border-border text-base font-bold">
+              <button type="button" onClick={() => { setEditing(false); form.reset({ name: resident.name ?? '', email: resident.email ?? '' }); }} className="h-[52px] flex-1 rounded-xl border-2 border-border text-base font-bold">
                 {t('common.cancel')}
               </button>
-              <PrimaryButton className="flex-1" label={t('myProfile.save')} arrow={false} loading={save.running} onClick={() => void save.run()} />
+              <PrimaryButton className="flex-1" label={t('common.saveChanges')} arrow={false} loading={save.running} onClick={() => void save.run()} />
             </div>
           </div>
         ) : (
@@ -94,10 +111,10 @@ export function MyProfileScreen() {
             <section>
               <h2 className="mb-2 ml-1 text-xs font-extrabold uppercase tracking-wider text-muted-foreground">{t('myProfile.personalInfo')}</h2>
               <div className="overflow-hidden rounded-2xl bg-card shadow-sm">
-                <InfoRow icon={Phone} tint="#05b872" label={t('myProfile.phone')} value={resident.phone ?? t('myProfile.notProvided')} first />
-                <InfoRow icon={Mail} tint="#0ea5e9" label={t('myProfile.email')} value={resident.email ?? t('myProfile.notProvided')} />
-                <InfoRow icon={User} tint="#8250df" label={t('myProfile.residentType')} value={residentTypeLabel} />
-                <InfoRow icon={HomeIcon} tint="#d97706" label={t('myProfile.unit')} value={unit ? unitLabel(unit) : t('myProfile.noUnit')} />
+                <InfoRow icon={Phone} tint="#05b872" label={t('common.phone')} value={resident.phone ?? t('myProfile.notProvided')} first />
+                <InfoRow icon={Mail} tint="#0ea5e9" label={t('common.email')} value={resident.email ?? t('myProfile.notProvided')} />
+                <InfoRow icon={User} tint="#8250df" label={t('common.residentType')} value={residentTypeLabel} />
+                <InfoRow icon={HomeIcon} tint="#d97706" label={t('common.unit')} value={unit ? unitLabel(unit) : t('myProfile.noUnit')} />
               </div>
             </section>
 
@@ -120,9 +137,8 @@ export function MyProfileScreen() {
 /** Set or change the login PIN (configured 4 or 6 digits); the current password confirms it is the owner. */
 function SetPinDialog({ open, phone, onClose }: { open: boolean; phone: string; onClose: () => void }) {
   const { t } = useTranslation();
-  const [current, setCurrent] = useState('');
-  const [pin, setPin] = useState('');
-  const [confirm, setConfirm] = useState('');
+  const form = useFormState<PinForm>(EMPTY_PIN_FORM);
+  const { current, pin, confirm } = form.values;
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const options = useAsync((signal) => (open && phone ? auth.loginOptions(phone, { signal }) : Promise.resolve(null)), [open, phone]);
@@ -130,10 +146,9 @@ function SetPinDialog({ open, phone, onClose }: { open: boolean; phone: string; 
 
   useEffect(() => {
     if (!open) return;
-    setCurrent('');
-    setPin('');
-    setConfirm('');
+    form.reset();
     setError('');
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open]);
 
   const save = async () => {
@@ -153,14 +168,14 @@ function SetPinDialog({ open, phone, onClose }: { open: boolean; phone: string; 
     <Dialog open={open} onClose={onClose} className="max-w-md rounded-2xl p-5">
       <DialogHeader title={t('common.setPin')} description={t('common.setPinHint')} />
       <div className="flex flex-col gap-3 pt-1">
-        <PasswordField label={t('changePwd.current')} value={current} onChange={setCurrent} placeholder={t('changePwd.currentPlaceholder')} />
+        <PasswordField label={t('changePwd.current')} value={current} onChange={(v) => form.setField('current', v)} placeholder={t('changePwd.currentPlaceholder')} />
         <div className="flex flex-col gap-1.5">
           <span className="text-sm font-semibold">{t('common.newPin')}</span>
-          <OtpField key={`new-${pinLength}`} value={pin} onChange={setPin} length={pinLength} masked />
+          <OtpField key={`new-${pinLength}`} value={pin} onChange={(v) => form.setField('pin', v)} length={pinLength} masked />
         </div>
         <div className="flex flex-col gap-1.5">
           <span className="text-sm font-semibold">{t('common.confirmPin')}</span>
-          <OtpField key={`confirm-${pinLength}`} value={confirm} onChange={setConfirm} length={pinLength} masked error={!!error} />
+          <OtpField key={`confirm-${pinLength}`} value={confirm} onChange={(v) => form.setField('confirm', v)} length={pinLength} masked error={!!error} />
         </div>
         {error ? <p className="text-xs font-medium text-destructive">{error}</p> : null}
         <PrimaryButton label={t('common.setPin')} arrow={false} loading={busy} disabled={!current || pin.length !== pinLength || confirm.length !== pinLength} onClick={() => void save()} />

@@ -5,11 +5,7 @@ import { communities, organizations } from '@shared/services';
  * Loaders for the organization / community pickers (EntitySelect `fetchPage` / `resolveLabel`).
  * One copy for every page in both apps — don't re-declare these locally.
  *
- * Two things here stop repeat requests:
- *  - makeCommunityFetch(orgId) returns the SAME function for the same org. Pages call it inline in
- *    render; a new function each render made EntitySelect reset and re-look-up the selected
- *    community's name (GET /communities/{id}) on every render.
- *  - Name lookups are cached per id for the session (names rarely change; cleared on login/logout).
+ * Name lookups are cached per id for the session (names rarely change; cleared on login/logout).
  */
 
 export async function fetchOrgPage(search: string, page: number, pageSize: number, signal: AbortSignal): Promise<EntityPage> {
@@ -18,26 +14,12 @@ export async function fetchOrgPage(search: string, page: number, pageSize: numbe
   return { items: d.items.map((o) => ({ value: o.id, label: o.name })), total: d.totalCount };
 }
 
-type PageFetcher = (search: string, page: number, pageSize: number, signal: AbortSignal) => Promise<EntityPage>;
-const communityFetchers = new Map<string, PageFetcher>();
-
-/** Community loader, optionally limited to one organization. Stable per organization id. */
-export function makeCommunityFetch(organizationId?: string | null): PageFetcher {
-  const key = organizationId ?? '';
-  let fn = communityFetchers.get(key);
-  if (!fn) {
-    fn = async (search, page, pageSize, signal) => {
-      const d = await communities.list({ search: search || undefined, page, pageSize }, organizationId ? { organizationId } : {}, { signal });
-      d.items.forEach((c) => communityNames.set(c.id, Promise.resolve(c.name)));
-      return { items: d.items.map((c) => ({ value: c.id, label: c.name })), total: d.totalCount };
-    };
-    communityFetchers.set(key, fn);
-  }
-  return fn;
+/** Wings of the session society (the API scopes the list by the society picked in the header). */
+export async function fetchCommunityPage(search: string, page: number, pageSize: number, signal: AbortSignal): Promise<EntityPage> {
+  const d = await communities.list({ search: search || undefined, page, pageSize }, {}, { signal });
+  d.items.forEach((c) => communityNames.set(c.id, Promise.resolve(c.name)));
+  return { items: d.items.map((c) => ({ value: c.id, label: c.name })), total: d.totalCount };
 }
-
-/** All communities (no organization filter). */
-export const fetchCommunityPage = makeCommunityFetch();
 
 const orgNames = new Map<string, Promise<string | null>>();
 const communityNames = new Map<string, Promise<string | null>>();

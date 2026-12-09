@@ -12,10 +12,35 @@ import type { Resident } from '@shared/api/residents';
 import type { Role } from '@shared/api/roles';
 import { useAsync } from '@shared/lib/hooks/useAsync';
 import { useScope } from '@shared/lib/hooks/useScope';
+import { useFormState } from '@shared/lib/hooks/useFormState';
 import { toFormError } from '@shared/api/errors';
 import { validatePhone, validateEmail } from '@shared/lib/validation';
-import { fetchOrgPage, makeCommunityFetch, resolveCommunityLabel, resolveOrgLabel } from '@shared/lib/entityFetchers';
+import { fetchCommunityPage, resolveCommunityLabel } from '@shared/lib/entityFetchers';
 import { unitLabel } from '@shared/lib/unitLabel';
+
+interface UserForm {
+  residentType: string;
+  roleName: string;
+  communityId: string | null;
+  organizationId: string | null;
+  name: string;
+  phone: string;
+  email: string;
+  unitId: string | null;
+  password: string;
+}
+
+const EMPTY_FORM: UserForm = {
+  residentType: 'owner',
+  roleName: '',
+  communityId: null,
+  organizationId: null,
+  name: '',
+  phone: '',
+  email: '',
+  unitId: null,
+  password: '',
+};
 
 export function UserFormDialog({
   open, person, presetCommunityId, dbRoles, onClose, onSaved,
@@ -30,70 +55,69 @@ export function UserFormDialog({
   const { t } = useTranslation();
   const scope = useScope();
   const isEdit = !!person;
-  const [residentType, setResidentType] = useState<string>('owner');
-  const [roleName, setRoleName] = useState<string>('');
-  const [communityId, setCommunityId] = useState<string | null>(null);
-  const [organizationId, setOrganizationId] = useState<string | null>(null);
-  const [name, setName] = useState('');
-  const [phone, setPhone] = useState('');
-  const [email, setEmail] = useState('');
-  const [unitId, setUnitId] = useState<string | null>(null);
+  const form = useFormState<UserForm>(EMPTY_FORM);
+  const { values } = form;
+  const { residentType, roleName, communityId, organizationId, name, phone, email, unitId, password } = values;
   const [originalUnitId, setOriginalUnitId] = useState<string | null>(null);
-  const [password, setPassword] = useState('');
   const [busy, setBusy] = useState(false);
 
   const roleChoices = useMemo(() => {
     const seen = new Set<string>();
     const list: { value: string; label: string }[] = [];
+    // value = role code (sent to the API, used in checks); label = role display name.
     (dbRoles ?? []).forEach((r) => {
-      const name = r.name?.trim();
-      if (name && !seen.has(name.toLowerCase())) {
-        seen.add(name.toLowerCase());
-        list.push({ value: name, label: name });
+      const code = r.code?.trim();
+      if (code && !seen.has(code.toLowerCase())) {
+        seen.add(code.toLowerCase());
+        list.push({ value: code, label: r.name?.trim() || code });
       }
     });
-    if (person?.roleName) {
-      const p = person.roleName.trim();
-      if (p && !seen.has(p.toLowerCase())) {
-        seen.add(p.toLowerCase());
-        list.push({ value: p, label: p });
-      }
+    const personCode = person?.roles?.[0]?.trim();
+    if (personCode && !seen.has(personCode.toLowerCase())) {
+      seen.add(personCode.toLowerCase());
+      list.push({ value: personCode, label: person?.roleName?.trim() || personCode });
     }
     return list;
-  }, [dbRoles, person?.roleName]);
+  }, [dbRoles, person?.roles, person?.roleName]);
 
   const isResident = roleName.toLowerCase() !== 'security' && residentType !== 'security';
   const isOrgAdmin = roleName.toLowerCase() === 'organizationadmin';
   const effectiveCommunityId = communityId ?? presetCommunityId ?? undefined;
+  // Primitive stand-in for `roleChoices` in the reset effect: the parent may pass a fresh `dbRoles` array
+  // on each render (`?? []`), and an array dep would then reset the typed values on every parent render.
+  const roleChoicesKey = roleChoices.map((c) => c.value).join('|');
 
   useEffect(() => {
     if (!open) return;
     const rawType = (person?.residentType ?? 'owner').toLowerCase();
     const resolvedType = rawType.includes('security') ? 'security' : rawType.includes('tenant') ? 'tenant' : 'owner';
-    setResidentType(resolvedType);
 
-    const initialRole = person?.roleName ?? person?.roles?.[0] ?? '';
+    const initialRole = person?.roles?.[0] ?? '';
     const match = roleChoices.find((c) => c.value.toLowerCase() === initialRole.toLowerCase());
-    setRoleName(match ? match.value : (initialRole || roleChoices[0]?.value || 'Resident'));
 
     const commId = person?.communityId ?? presetCommunityId ?? null;
-    setCommunityId(commId);
-
     const initialOrgId = person?.organizationId ?? null;
-    setOrganizationId(initialOrgId);
+
+    form.reset({
+      residentType: resolvedType,
+      roleName: match ? match.value : (initialRole || roleChoices[0]?.value || 'Resident'),
+      communityId: commId,
+      organizationId: initialOrgId,
+      name: person?.name ?? '',
+      phone: person?.phone ?? '',
+      email: person?.email ?? '',
+      unitId: null,
+      password: '',
+    });
+    setOriginalUnitId(null);
+
     if (!initialOrgId && commId) {
       communities.get(commId).then((c) => {
-        if (c?.organizationId) setOrganizationId(c.organizationId);
+        if (c?.organizationId) form.setField('organizationId', c.organizationId);
       }).catch(() => undefined);
     }
-
-    setName(person?.name ?? '');
-    setPhone(person?.phone ?? '');
-    setEmail(person?.email ?? '');
-    setUnitId(null);
-    setOriginalUnitId(null);
-    setPassword('');
-  }, [open, person, presetCommunityId, roleChoices]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, person, presetCommunityId, roleChoicesKey]);
 
   const householdQuery = useAsync(
     (signal) => (open && isEdit && person?.id ? residents.listHousehold(person.id, { signal }).catch(() => []) : Promise.resolve([])),
@@ -103,9 +127,10 @@ export function UserFormDialog({
     if (!isEdit) return;
     const current = householdQuery.data?.[0]?.unitId ?? null;
     if (current) {
-      setUnitId(current);
+      form.setField('unitId', current);
       setOriginalUnitId(current);
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [householdQuery.data, isEdit]);
 
   const editCommunityId = person?.communityId ?? communityId ?? undefined;
@@ -124,7 +149,7 @@ export function UserFormDialog({
   );
   const unitOptions = (unitQuery.data ?? []).map((u) => ({
     value: u.id,
-    label: u.floor ? `${unitLabel(u)} · ${t('users.floor')} ${u.floor}` : unitLabel(u),
+    label: u.floor ? `${unitLabel(u)} · ${t('common.floor')} ${u.floor}` : unitLabel(u),
   }));
 
   const submit = async () => {
@@ -157,12 +182,12 @@ export function UserFormDialog({
             email: email.trim() || null,
           });
 
-          if (finalRole && finalRole !== person!.roleName) {
+          if (finalRole && finalRole !== person!.roles?.[0]) {
             await adminUsers.update(person!.userId, {
               name: name.trim() || null,
               roleName: finalRole,
               status: 'Active',
-              organizationId: isOrgAdmin ? organizationId : null,
+              organizationId: isOrgAdmin ? organizationId ?? scope.organizationId ?? null : null,
               communityId: effectiveCommunityId ?? person!.communityId ?? null,
             }).catch(() => undefined);
           }
@@ -175,7 +200,7 @@ export function UserFormDialog({
       return;
     }
 
-    if (isResident && !effectiveCommunityId) { toast.error(t('users.needCommunity')); return; }
+    if (isResident && !effectiveCommunityId) { toast.error(t('common.selectCommunity')); return; }
     const identifier = phone.trim() || email.trim();
     if (!identifier) { toast.error(t('users.needPhone')); return; }
     if (phone.trim()) {
@@ -193,7 +218,6 @@ export function UserFormDialog({
     try {
       const created = await residents.create({
         communityId: effectiveCommunityId ?? undefined,
-        organizationId: organizationId ?? undefined,
         name: name.trim(),
         residentType: (residentType || 'owner').toLowerCase(),
         phone: phone.trim() || undefined,
@@ -217,8 +241,8 @@ export function UserFormDialog({
       <div className="flex flex-col gap-3 pt-1">
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           <div>
-            <label className="mb-1 block text-xs font-medium text-foreground">{t('users.residentType')}</label>
-            <Select value={residentType} onValueChange={(v) => { setResidentType(v); setUnitId(null); }}>
+            <label className="mb-1 block text-xs font-medium text-foreground">{t('common.residentType')}</label>
+            <Select value={residentType} onValueChange={(v) => form.setFields({ residentType: v, unitId: null })}>
               <SelectTrigger className="h-9 w-full rounded-[4px] text-xs bg-background">
                 <SelectValue />
               </SelectTrigger>
@@ -231,16 +255,16 @@ export function UserFormDialog({
           </div>
 
           <div>
-            <label className="mb-1 block text-xs font-medium text-foreground">{t('users.role')}</label>
+            <label className="mb-1 block text-xs font-medium text-foreground">{t('common.role')}</label>
             <Select
               value={roleName}
               onValueChange={(v) => {
-                setRoleName(v);
                 if (v.toLowerCase() === 'security') {
-                  setResidentType('security');
-                  setUnitId(null);
+                  form.setFields({ roleName: v, residentType: 'security', unitId: null });
                 } else if (residentType === 'security') {
-                  setResidentType('owner');
+                  form.setFields({ roleName: v, residentType: 'owner' });
+                } else {
+                  form.setField('roleName', v);
                 }
               }}
             >
@@ -256,40 +280,33 @@ export function UserFormDialog({
           </div>
         </div>
 
-        {scope.showOrgFilter && (
-          <div>
-            <label className="mb-1 block text-xs font-medium text-foreground">{t('users.society')}</label>
-            <EntitySelect value={organizationId} onChange={setOrganizationId} fetchPage={fetchOrgPage} resolveLabel={resolveOrgLabel} placeholder={t('users.selectSociety')} className="[&>button]:h-9 [&>button]:rounded-[4px] [&>button]:text-xs [&>button]:px-3" />
-          </div>
-        )}
-
         {!presetCommunityId && isResident && (
           <div>
-            <label className="mb-1 block text-xs font-medium text-foreground">{t('users.wingTower')}</label>
-            <EntitySelect value={communityId} onChange={(v) => { setCommunityId(v); setUnitId(null); }} fetchPage={makeCommunityFetch(organizationId)} resolveLabel={resolveCommunityLabel} placeholder={t('users.selectWingTower')} className="[&>button]:h-9 [&>button]:rounded-[4px] [&>button]:text-xs [&>button]:px-3" />
+            <label className="mb-1 block text-xs font-medium text-foreground">{t('common.community')}</label>
+            <EntitySelect value={communityId} onChange={(v) => form.setFields({ communityId: v, unitId: null })} fetchPage={fetchCommunityPage} resolveLabel={resolveCommunityLabel} placeholder={t('users.selectWingTower')} className="[&>button]:h-9 [&>button]:rounded-[4px] [&>button]:text-xs [&>button]:px-3" />
           </div>
         )}
 
         <div>
-          <label className="mb-1 block text-xs font-medium text-foreground">{t('users.name')} *</label>
-          <Input autoFocus value={name} onChange={(e) => setName(e.target.value)} placeholder={t('users.namePlaceholder')} maxLength={200} className="h-9 text-xs rounded-[4px]" />
+          <label className="mb-1 block text-xs font-medium text-foreground">{t('common.fullName')} *</label>
+          <Input autoFocus {...form.bind('name')} placeholder={t('users.namePlaceholder')} maxLength={200} className="h-9 text-xs rounded-[4px]" />
         </div>
 
         {/* <div className="grid grid-cols-1 gap-3 sm:grid-cols-2"> */}
           <div>
             <label className="mb-1 block text-xs font-medium text-foreground">{t('users.phone')}</label>
-            <PhoneField value={phone} onChange={setPhone} placeholder={t('users.phonePlaceholder')} size="sm" />
+            <PhoneField value={phone} onChange={(v) => form.setField('phone', v)} placeholder={t('users.phonePlaceholder')} size="sm" />
           </div>
           <div>
             <label className="mb-1 block text-xs font-medium text-foreground">{t('users.email')}</label>
-            <Input value={email} onChange={(e) => setEmail(e.target.value)} placeholder={t('users.emailPlaceholder')} maxLength={256} className="h-9 text-xs rounded-[4px]" />
+            <Input {...form.bind('email')} placeholder={t('common.emailPlaceholder')} maxLength={256} className="h-9 text-xs rounded-[4px]" />
           </div>
         {/* </div> */}
 
         {isResident && (
           <div>
             <label className="mb-1 block text-xs font-medium text-foreground">{isEdit ? t('users.unitWing') : t('users.unit')} *</label>
-            <Select value={unitId ?? ''} onValueChange={setUnitId} disabled={!unitListCommunityId}>
+            <Select value={unitId ?? ''} onValueChange={(v) => form.setField('unitId', v)} disabled={!unitListCommunityId}>
               <SelectTrigger className="h-9 w-full rounded-[4px] text-xs bg-background">
                 <SelectValue placeholder={unitListCommunityId ? t('users.selectUnit') : t('users.selectCommunityFirst')} />
               </SelectTrigger>
@@ -303,7 +320,7 @@ export function UserFormDialog({
         {!isEdit && (
           <div>
             <label className="mb-1 block text-xs font-medium text-foreground">{t('users.password')} *</label>
-            <Input type="password" value={password} onChange={(e) => setPassword(e.target.value)} placeholder={t('users.passwordPlaceholder')} maxLength={128} className="h-9 text-xs rounded-[4px]" />
+            <Input type="password" {...form.bind('password')} placeholder={t('users.passwordPlaceholder')} maxLength={128} className="h-9 text-xs rounded-[4px]" />
           </div>
         )}
       </div>
@@ -313,7 +330,7 @@ export function UserFormDialog({
           {t('common.cancel')}
         </Button>
         <Button type="button" onClick={submit} disabled={busy || !name.trim()} className="h-8.5 px-4 rounded-[4px] text-xs font-medium">
-          {isEdit ? t('users.saveChanges') : t('users.createPerson')}
+          {isEdit ? t('common.saveChanges') : t('users.createPerson')}
         </Button>
       </div>
     </Dialog>

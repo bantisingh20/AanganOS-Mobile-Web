@@ -59,7 +59,7 @@ export function SosScreen() {
         <div className="flex rounded-full bg-muted p-1">
           {(['open', 'all'] as const).map((f) => (
             <button key={f} type="button" onClick={() => setFilter(f)} className={cn('flex-1 rounded-full py-1.5 text-sm font-bold transition-colors', filter === f ? 'bg-primary text-primary-foreground' : 'text-muted-foreground')}>
-              {t(f === 'open' ? 'sos.filterActive' : 'sos.filterAll')}
+              {t(f === 'open' ? 'common.active' : 'common.all')}
             </button>
           ))}
         </div>

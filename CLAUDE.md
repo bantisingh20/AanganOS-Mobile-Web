@@ -57,6 +57,10 @@ Android dev: `adb reverse tcp:5272 tcp:5272` → `npm run build:app` → `cd pac
 
 - No local helpers for dates, money, status colours, org/community dropdowns, unit labels or "is admin" — use/extend `shared/src/lib`.
 - Permissions come from the route via `usePermission()` (or `usePermission('Resource')`) — never hard-coded role regexes or keys. Admin check = `isAdminRole` only.
+- Forms: one state object via `useFormState<FormType>(EMPTY_FORM)` (`shared/src/lib/hooks/useFormState.ts`) — `form.bind('field')` for text inputs, `form.setField/setFields` for selects (both also accept an updater `prev => next`, e.g. toggling a Set/array), `form.reset({...})` when a dialog opens. Never one `useState` per field. Keep `busy`/UI flags separate.
+- Form controls: `TextField`, `SelectField`, `Field` (`components/form/`), and `CommonEntitySelector` for society / wing / flat — never fetch organizations/communities/units inside a page or dialog.
+- i18n: generic labels and actions (society, wing, flat, title, message, category, status, name, phone, save, cancel, edit, delete, submit, publish, search, all, …) live in `common.*` — use `t('common.x')` and add new generic words there. Page sections hold only page-specific text. No English `defaultValue` for keys that exist.
+- Effects that reset form state must depend on primitives / `open`, never on `useScope()` or `useAuth()` objects (new object each render → resets on every keystroke).
 - Every async call in an event handler goes through `useAsync`/`tryToast`/`withToast` or has a `catch`.
 - No `console.log` (`console.warn/error` only for real problems).
 - Styling: Tailwind + `cn()` only, icons from `lucide-react`, no hand-written CSS beyond theme vars in `shared/src/index.css`.

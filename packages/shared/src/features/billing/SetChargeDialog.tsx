@@ -8,38 +8,42 @@ import { EntitySelect } from '@shared/components/form/EntitySelect';
 import { maintenanceBilling, units } from '@shared/services';
 import { useAsync } from '@shared/lib/hooks/useAsync';
 import { tryToast } from '@shared/lib/withToast';
-import { makeCommunityFetch, resolveCommunityLabel } from '@shared/lib/entityFetchers';
+import { useFormState } from '@shared/lib/hooks/useFormState';
+import { fetchCommunityPage, resolveCommunityLabel } from '@shared/lib/entityFetchers';
 import type { Option } from './billingConstants';
 import { unitLabel } from '@shared/lib/unitLabel';
+
+interface SetChargeForm {
+  targetCommunityId: string;
+  unitId: string;
+  amount: string;
+  label: string;
+  isActive: boolean;
+}
+
+const EMPTY_FORM: SetChargeForm = { targetCommunityId: '', unitId: '', amount: '', label: '', isActive: true };
 
 export function SetChargeDialog({
   open,
   communityId,
-  organizationId,
   onClose,
   onDone,
 }: {
   open: boolean;
   communityId?: string;
-  organizationId?: string;
   onClose: () => void;
   onDone: () => void;
 }) {
   const { t } = useTranslation();
-  const [targetCommunityId, setTargetCommunityId] = useState(communityId ?? '');
-  const [unitId, setUnitId] = useState('');
-  const [amount, setAmount] = useState('');
-  const [label, setLabel] = useState('');
-  const [isActive, setIsActive] = useState(true);
+  const form = useFormState<SetChargeForm>({ ...EMPTY_FORM, targetCommunityId: communityId ?? '' });
+  const { values } = form;
+  const { targetCommunityId, unitId, amount, label, isActive } = values;
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
     if (!open) return;
-    setTargetCommunityId(communityId ?? '');
-    setUnitId('');
-    setAmount('');
-    setLabel('');
-    setIsActive(true);
+    form.reset({ ...EMPTY_FORM, targetCommunityId: communityId ?? '' });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, communityId]);
 
   const unitsQuery = useAsync(
@@ -86,23 +90,22 @@ export function SetChargeDialog({
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 pt-1">
         {!communityId ? (
           <div className="sm:col-span-2">
-            <label className="mb-1 block text-xs font-medium text-foreground">{t('billing.community')} *</label>
+            <label className="mb-1 block text-xs font-medium text-foreground">{t('common.community')} *</label>
             <EntitySelect
               value={targetCommunityId || null}
               onChange={(v) => {
-                setTargetCommunityId(v ?? '');
-                setUnitId('');
+                form.setFields({ targetCommunityId: v ?? '', unitId: '' });
               }}
-              fetchPage={makeCommunityFetch(organizationId)}
+              fetchPage={fetchCommunityPage}
               resolveLabel={resolveCommunityLabel}
-              placeholder={t('billing.selectCommunity')}
+              placeholder={t('common.selectCommunity')}
               className="[&>button]:h-9 [&>button]:rounded-[4px] [&>button]:text-xs [&>button]:px-3"
             />
           </div>
         ) : null}
         <div>
-          <label className="mb-1 block text-xs font-medium text-foreground">{t('billing.colUnit')} *</label>
-          <Select value={unitId} onValueChange={setUnitId}>
+          <label className="mb-1 block text-xs font-medium text-foreground">{t('common.unit')} *</label>
+          <Select value={unitId} onValueChange={(v) => form.setField('unitId', v)}>
             <SelectTrigger className="h-9 w-full rounded-[4px] text-xs bg-background">
               <SelectValue placeholder={t('billing.selectUnit')} />
             </SelectTrigger>
@@ -121,8 +124,7 @@ export function SetChargeDialog({
             type="number"
             min={0}
             step="0.01"
-            value={amount}
-            onChange={(e) => setAmount(e.target.value)}
+            {...form.bind('amount')}
             placeholder={t('billing.amountPlaceholder')}
             className="h-9 text-xs rounded-[4px]"
           />
@@ -130,8 +132,7 @@ export function SetChargeDialog({
         <div className="sm:col-span-2">
           <label className="mb-1 block text-xs font-medium text-foreground">{t('billing.chargeLabel')}</label>
           <Input
-            value={label}
-            onChange={(e) => setLabel(e.target.value)}
+            {...form.bind('label')}
             placeholder={t('billing.chargeLabelPlaceholder')}
             maxLength={200}
             className="h-9 text-xs rounded-[4px]"
@@ -141,10 +142,10 @@ export function SetChargeDialog({
           <input
             type="checkbox"
             checked={isActive}
-            onChange={(e) => setIsActive(e.target.checked)}
+            onChange={(e) => form.setField('isActive', e.target.checked)}
             className="h-3.5 w-3.5 rounded border-input accent-primary"
           />
-          {t('billing.active')}
+          {t('common.active')}
         </label>
       </div>
       <div className="mt-5 pt-3.5 border-t border-border/70 flex items-center justify-end gap-2.5">
@@ -162,7 +163,7 @@ export function SetChargeDialog({
           disabled={busy || !canSubmit}
           className="h-8.5 px-4 rounded-[4px] text-xs font-medium"
         >
-          {t('billing.save')}
+          {t('common.save')}
         </Button>
       </div>
     </Dialog>

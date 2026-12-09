@@ -5,13 +5,34 @@ import { Button } from '@shared/components/ui/button';
 import { Input } from '@shared/components/ui/input';
 import { Dialog, DialogHeader } from '@shared/components/ui/dialog';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@shared/components/ui/select';
-import { EntitySelect } from '@shared/components/form/EntitySelect';
 import { communities as communitiesApi, units } from '@shared/services';
 import type { Community } from '@shared/api/communities';
 import { useScope } from '@shared/lib/hooks/useScope';
 import { useAsync } from '@shared/lib/hooks/useAsync';
-import { fetchOrgPage, resolveOrgLabel } from '@shared/lib/entityFetchers';
+import { useFormState } from '@shared/lib/hooks/useFormState';
 import type { Option } from './UnitFormDialog';
+
+interface BulkUnitsForm {
+  selectedIds: string[];
+  floors: string;
+  rooms: string;
+  startFloor: string;
+  unitType: string;
+  unitStatus: string;
+  bedrooms: string;
+  separator: string;
+}
+
+const EMPTY_FORM: BulkUnitsForm = {
+  selectedIds: [],
+  floors: '5',
+  rooms: '4',
+  startFloor: '1',
+  unitType: '',
+  unitStatus: 'vacant',
+  bedrooms: '2',
+  separator: '-',
+};
 
 /**
  * Bulk-create units in one or more communities (wings / towers): Organization (society), then a
@@ -21,7 +42,6 @@ import type { Option } from './UnitFormDialog';
 export function BulkUnitsDialog({
   open,
   presetCommunityId,
-  presetOrgId,
   typeOptions,
   statusOptions,
   onClose,
@@ -29,7 +49,6 @@ export function BulkUnitsDialog({
 }: {
   open: boolean;
   presetCommunityId?: string;
-  presetOrgId?: string;
   typeOptions: Option[];
   statusOptions: Option[];
   onClose: () => void;
@@ -37,46 +56,42 @@ export function BulkUnitsDialog({
 }) {
   const { t } = useTranslation();
   const scope = useScope();
-  const [orgId, setOrgId] = useState('');
-  const [selectedIds, setSelectedIds] = useState<string[]>([]);
+  const form = useFormState<BulkUnitsForm>(EMPTY_FORM);
+  const { values } = form;
+  const { selectedIds, floors, rooms, startFloor, unitType, unitStatus, bedrooms, separator } = values;
   const [progress, setProgress] = useState<{ done: number; total: number } | null>(null);
-  const [floors, setFloors] = useState('5');
-  const [rooms, setRooms] = useState('4');
-  const [startFloor, setStartFloor] = useState('1');
-  const [unitType, setUnitType] = useState('');
-  const [unitStatus, setUnitStatus] = useState('vacant');
-  const [bedrooms, setBedrooms] = useState('2');
-  const [separator, setSeparator] = useState('-');
   const [busy, setBusy] = useState(false);
 
-  // Only platform users pick the organization; org admins are fixed to their own, and community
-  // admins (or a page already scoped to one community) get the community preset.
-  const showOrgSelect = scope.showOrgFilter;
-  const effectiveOrgId = showOrgSelect ? orgId : scope.organizationId ?? '';
+  // Wings of the session society (admin header); a page already scoped to one community gets the preset.
+  const sessionOrgId = scope.organizationId;
 
+  // Only selection / type are re-initialised on open; floors, rooms etc. intentionally keep
+  // the last-used values (setFields, not reset). Depends on the first type option (a primitive)
+  // rather than the `typeOptions` array so a new array instance can't wipe the user's input.
+  const defaultType = typeOptions[0]?.value ?? '';
   useEffect(() => {
     if (!open) return;
-    setOrgId(presetOrgId ?? '');
-    setSelectedIds(presetCommunityId ? [presetCommunityId] : []);
+    form.setFields({
+      selectedIds: presetCommunityId ? [presetCommunityId] : [],
+      unitType: defaultType,
+    });
     setProgress(null);
-    setUnitType(typeOptions[0]?.value ?? '');
-  }, [open, presetCommunityId, presetOrgId, typeOptions]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, presetCommunityId, defaultType]);
 
   // The organization's communities (a society has a handful of wings, so one page is enough).
   // With a preset community we still load it, for its code in the preview.
-  const needOrg = showOrgSelect && !presetCommunityId;
   const communitiesQuery = useAsync(
     (signal) => {
       if (!open) return Promise.resolve(null);
       if (presetCommunityId) {
         return communitiesApi.get(presetCommunityId, { signal }).then((c) => ({ items: [c] })).catch(() => null);
       }
-      if (needOrg && !orgId) return Promise.resolve(null);
       return communitiesApi
-        .list({ pageSize: 200, sort: 'name' }, effectiveOrgId ? { organizationId: effectiveOrgId } : {}, { signal })
+        .list({ pageSize: 200, sort: 'name' }, {}, { signal })
         .catch(() => null);
     },
-    [open, presetCommunityId, needOrg, orgId, effectiveOrgId],
+    [open, presetCommunityId, sessionOrgId],
   );
   const communityList: Community[] = useMemo(() => communitiesQuery.data?.items ?? [], [communitiesQuery.data]);
   const selectedCommunities = useMemo(
@@ -85,8 +100,8 @@ export function BulkUnitsDialog({
   );
   const allSelected = communityList.length > 0 && selectedCommunities.length === communityList.length;
   const toggle = (id: string) =>
-    setSelectedIds((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
-  const toggleAll = () => setSelectedIds(allSelected ? [] : communityList.map((c) => c.id));
+    form.setField('selectedIds', selectedIds.includes(id) ? selectedIds.filter((x) => x !== id) : [...selectedIds, id]);
+  const toggleAll = () => form.setField('selectedIds', allSelected ? [] : communityList.map((c) => c.id));
 
   const generated = useMemo(() => {
     const nFloors = Math.max(1, Number(floors) || 0);
@@ -121,7 +136,7 @@ export function BulkUnitsDialog({
   const run = async () => {
     if (busy || !unitType || generated.length === 0) return;
     if (selectedCommunities.length === 0) {
-      toast.error(t('units.needCommunity'));
+      toast.error(t('common.communityRequired'));
       return;
     }
     setBusy(true);
@@ -158,20 +173,6 @@ export function BulkUnitsDialog({
       <div className="flex flex-col gap-3 pt-1">
         {!presetCommunityId && (
           <>
-            {showOrgSelect && (
-              <div>
-                <label className="mb-1 block text-xs font-medium text-foreground">{t('units.organization')} *</label>
-                <EntitySelect
-                  value={orgId || null}
-                  onChange={(v) => { setOrgId(v ?? ''); setSelectedIds([]); }}
-                  fetchPage={fetchOrgPage}
-                  resolveLabel={resolveOrgLabel}
-                  placeholder={t('units.selectOrganization')}
-                  className="[&>button]:h-9 [&>button]:rounded-[4px] [&>button]:text-xs [&>button]:px-3"
-                />
-              </div>
-            )}
-
             <div>
               <div className="mb-1 flex items-center justify-between">
                 <label className="block text-xs font-medium text-foreground">{t('units.communities')} *</label>
@@ -182,9 +183,7 @@ export function BulkUnitsDialog({
                 )}
               </div>
               <div className="max-h-40 overflow-y-auto rounded-[4px] border border-border bg-background">
-                {needOrg && !orgId ? (
-                  <p className="px-3 py-2.5 text-xs text-muted-foreground">{t('units.selectOrganizationFirst')}</p>
-                ) : communitiesQuery.loading && communityList.length === 0 ? (
+                {communitiesQuery.loading && communityList.length === 0 ? (
                   <p className="px-3 py-2.5 text-xs text-muted-foreground">{t('common.loading')}</p>
                 ) : communityList.length === 0 ? (
                   <p className="px-3 py-2.5 text-xs text-muted-foreground">{t('units.selectCommunities')}</p>
@@ -215,8 +214,7 @@ export function BulkUnitsDialog({
             <Input
               type="number"
               min={1}
-              value={floors}
-              onChange={(e) => setFloors(e.target.value)}
+              {...form.bind('floors')}
               className="h-9 text-xs rounded-[4px]"
             />
           </div>
@@ -225,8 +223,7 @@ export function BulkUnitsDialog({
             <Input
               type="number"
               min={1}
-              value={rooms}
-              onChange={(e) => setRooms(e.target.value)}
+              {...form.bind('rooms')}
               className="h-9 text-xs rounded-[4px]"
             />
           </div>
@@ -235,8 +232,7 @@ export function BulkUnitsDialog({
             <Input
               type="number"
               min={0}
-              value={startFloor}
-              onChange={(e) => setStartFloor(e.target.value)}
+              {...form.bind('startFloor')}
               className="h-9 text-xs rounded-[4px]"
             />
           </div>
@@ -245,7 +241,7 @@ export function BulkUnitsDialog({
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           <div>
             <label className="mb-1 block text-xs font-medium text-foreground">{t('units.type')} *</label>
-            <Select value={unitType} onValueChange={setUnitType}>
+            <Select value={unitType} onValueChange={(v) => form.setField('unitType', v)}>
               <SelectTrigger className="h-9 w-full rounded-[4px] text-xs bg-background">
                 <SelectValue placeholder={t('units.type')} />
               </SelectTrigger>
@@ -260,8 +256,8 @@ export function BulkUnitsDialog({
           </div>
 
           <div>
-            <label className="mb-1 block text-xs font-medium text-foreground">{t('units.status')} *</label>
-            <Select value={unitStatus} onValueChange={setUnitStatus}>
+            <label className="mb-1 block text-xs font-medium text-foreground">{t('common.status')} *</label>
+            <Select value={unitStatus} onValueChange={(v) => form.setField('unitStatus', v)}>
               <SelectTrigger className="h-9 w-full rounded-[4px] text-xs bg-background">
                 <SelectValue />
               </SelectTrigger>
@@ -283,8 +279,7 @@ export function BulkUnitsDialog({
               type="number"
               min={0}
               max={20}
-              value={bedrooms}
-              onChange={(e) => setBedrooms(e.target.value)}
+              {...form.bind('bedrooms')}
               placeholder="e.g. 2"
               className="h-9 text-xs rounded-[4px]"
             />
@@ -292,7 +287,7 @@ export function BulkUnitsDialog({
 
           <div>
             <label className="mb-1 block text-xs font-medium text-foreground">{t('units.separator')}</label>
-            <Select value={separator === '' ? 'none' : separator} onValueChange={(v) => setSeparator(v === 'none' ? '' : v)}>
+            <Select value={separator === '' ? 'none' : separator} onValueChange={(v) => form.setField('separator', v === 'none' ? '' : v)}>
               <SelectTrigger className="h-9 w-full rounded-[4px] text-xs bg-background">
                 <SelectValue />
               </SelectTrigger>

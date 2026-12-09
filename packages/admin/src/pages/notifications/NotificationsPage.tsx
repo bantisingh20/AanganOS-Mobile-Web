@@ -114,8 +114,8 @@ function MessagesTab() {
       <Select value={status} onValueChange={(v) => { setStatus(v); resetPage(); }}>
         <SelectTrigger className={filterControlClass(layout, 'w-28')}><SelectValue /></SelectTrigger>
         <SelectContent>
-          <SelectItem value="all">{t('notifications.allStatuses')}</SelectItem>
-          <SelectItem value="Pending">{t('notifications.statusPending')}</SelectItem>
+          <SelectItem value="all">{t('common.allStatuses')}</SelectItem>
+          <SelectItem value="Pending">{t('common.pending')}</SelectItem>
           <SelectItem value="Sent">{t('notifications.statusSent')}</SelectItem>
           <SelectItem value="Failed">{t('notifications.statusFailed')}</SelectItem>
         </SelectContent>
@@ -169,7 +169,7 @@ function MessagesTab() {
                 <TH className="w-10 py-1.5 px-2 text-center text-[10.5px] font-semibold">#</TH>
                 <TH className="w-24 py-1.5 px-2 text-[10.5px] font-semibold">{t('notifications.colChannel')}</TH>
                 <TH className="py-1.5 px-2 text-[10.5px] font-semibold">{t('notifications.colRecipient')}</TH>
-                <TH className="w-24 py-1.5 px-2 text-[10.5px] font-semibold">{t('notifications.colStatus')}</TH>
+                <TH className="w-24 py-1.5 px-2 text-[10.5px] font-semibold">{t('common.status')}</TH>
                 <TH className="w-20 py-1.5 px-2 text-center text-[10.5px] font-semibold">{t('notifications.colAttempts')}</TH>
                 <TH className="py-1.5 px-2 text-[10.5px] font-semibold">{t('notifications.colError')}</TH>
                 <TH className="w-32 py-1.5 px-2 text-right text-[10.5px] font-semibold">{t('notifications.colCreated')}</TH>
@@ -206,7 +206,7 @@ function MessagesTab() {
               <Field label={t('notifications.colRecipient')} value={detail.recipient} />
               {detail.subject && <Field label={t('notifications.colSubject')} value={detail.subject} />}
               <div className="flex gap-4">
-                <Field label={t('notifications.colStatus')} value={detail.status} />
+                <Field label={t('common.status')} value={detail.status} />
                 <Field label={t('notifications.colAttempts')} value={String(detail.attempts)} />
               </div>
               <Field label={t('notifications.colCreated')} value={formatDateTime(detail.createdAtUtc)} />
@@ -257,8 +257,8 @@ function PushTab() {
       <Select value={status} onValueChange={(v) => { setStatus(v); resetPage(); }}>
         <SelectTrigger className={filterControlClass(layout, 'w-28')}><SelectValue /></SelectTrigger>
         <SelectContent>
-          <SelectItem value="all">{t('notifications.allStatuses')}</SelectItem>
-          <SelectItem value="Pending">{t('notifications.statusPending')}</SelectItem>
+          <SelectItem value="all">{t('common.allStatuses')}</SelectItem>
+          <SelectItem value="Pending">{t('common.pending')}</SelectItem>
           <SelectItem value="Sent">{t('notifications.statusSent')}</SelectItem>
           <SelectItem value="Failed">{t('notifications.statusFailed')}</SelectItem>
           <SelectItem value="Suppressed">{t('notifications.statusSuppressed')}</SelectItem>
@@ -310,10 +310,10 @@ function PushTab() {
             <THead>
               <TR className="border-b border-border bg-muted/40">
                 <TH className="w-10 py-1.5 px-2 text-center text-[10.5px] font-semibold">#</TH>
-                <TH className="py-1.5 px-2 text-[10.5px] font-semibold">{t('notifications.colTitle')}</TH>
-                <TH className="w-28 py-1.5 px-2 text-[10.5px] font-semibold">{t('notifications.colCategory')}</TH>
+                <TH className="py-1.5 px-2 text-[10.5px] font-semibold">{t('common.title')}</TH>
+                <TH className="w-28 py-1.5 px-2 text-[10.5px] font-semibold">{t('common.category')}</TH>
                 <TH className="w-28 py-1.5 px-2 text-[10.5px] font-semibold">{t('notifications.colChannels')}</TH>
-                <TH className="w-24 py-1.5 px-2 text-[10.5px] font-semibold">{t('notifications.colStatus')}</TH>
+                <TH className="w-24 py-1.5 px-2 text-[10.5px] font-semibold">{t('common.status')}</TH>
                 <TH className="w-20 py-1.5 px-2 text-center text-[10.5px] font-semibold">{t('notifications.colRead')}</TH>
                 <TH className="w-32 py-1.5 px-2 text-right text-[10.5px] font-semibold">{t('notifications.colCreated')}</TH>
               </TR>
@@ -345,16 +345,16 @@ function PushTab() {
           <>
             <DialogHeader title={t('notifications.detailTitle')} />
             <div className="space-y-2.5 text-xs pt-1">
-              <Field label={t('notifications.colTitle')} value={detail.title} />
+              <Field label={t('common.title')} value={detail.title} />
               <Field label={t('notifications.colTemplate')} value={detail.templateKey} />
               <div className="flex gap-4">
-                <Field label={t('notifications.colCategory')} value={detail.category} />
+                <Field label={t('common.category')} value={detail.category} />
                 <Field label={t('notifications.colChannels')} value={detail.channels} />
               </div>
               <Field label={t('notifications.recipientUser')} value={detail.recipientUserId} />
               {detail.targetPlayerId && <Field label={t('notifications.targetDevice')} value={detail.targetPlayerId} />}
               <div className="flex gap-4">
-                <Field label={t('notifications.colStatus')} value={detail.status} />
+                <Field label={t('common.status')} value={detail.status} />
                 <Field label={t('notifications.colAttempts')} value={String(detail.attempts)} />
                 <Field label={t('notifications.colRead')} value={detail.isRead ? t('notifications.read') : t('notifications.unread')} />
               </div>

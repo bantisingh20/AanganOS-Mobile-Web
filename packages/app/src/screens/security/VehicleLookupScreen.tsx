@@ -30,7 +30,7 @@ export function VehicleLookupScreen() {
   return (
     <PageShell title={t('vehicleLookup.title')} subtitle={t('vehicleLookup.subtitle')}>
         <TextField
-          label={t('vehicleLookup.plateLabel')}
+          label={t('common.vehicleNumber')}
           value={plate}
           onChange={(e) => setPlate(e.target.value.toUpperCase())}
           placeholder={t('vehicleLookup.platePlaceholder')}

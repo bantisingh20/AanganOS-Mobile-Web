@@ -10,8 +10,20 @@ import { units } from '@shared/services';
 import { fetchCommunityPage, resolveCommunityLabel } from '@shared/lib/entityFetchers';
 import type { Unit } from '@shared/api/units';
 import { tryToast } from '@shared/lib/withToast';
+import { useFormState } from '@shared/lib/hooks/useFormState';
 
 export type Option = { value: string; label: string };
+
+interface UnitForm {
+  communityId: string;
+  unitNumber: string;
+  unitType: string;
+  unitStatus: string;
+  floor: string;
+  bedrooms: string;
+}
+
+const EMPTY_FORM: UnitForm = { communityId: '', unitNumber: '', unitType: '', unitStatus: 'vacant', floor: '', bedrooms: '' };
 
 export function UnitFormDialog({
   open,
@@ -32,28 +44,31 @@ export function UnitFormDialog({
 }) {
   const { t } = useTranslation();
   const isEdit = !!unit;
-  const [communityId, setCommunityId] = useState('');
-  const [unitNumber, setUnitNumber] = useState('');
-  const [unitType, setUnitType] = useState('');
-  const [unitStatus, setUnitStatus] = useState('vacant');
-  const [floor, setFloor] = useState('');
-  const [bedrooms, setBedrooms] = useState('');
+  const form = useFormState<UnitForm>(EMPTY_FORM);
+  const { values } = form;
+  const { communityId, unitNumber, unitType, unitStatus, floor, bedrooms } = values;
   const [busy, setBusy] = useState(false);
 
+  // Depend on the first type option (a primitive), not the `typeOptions` array, so a new array
+  // instance from the parent can't reset the form while the user is typing.
+  const defaultType = typeOptions[0]?.value ?? '';
   useEffect(() => {
     if (!open) return;
-    setCommunityId(presetCommunityId ?? '');
-    setUnitNumber(unit?.unitNumber ?? '');
-    setUnitType(unit?.unitType ?? typeOptions[0]?.value ?? '');
-    setUnitStatus(unit?.unitStatus ?? 'vacant');
-    setFloor(unit?.floor ?? '');
-    setBedrooms(unit?.bedrooms != null ? String(unit.bedrooms) : '');
-  }, [open, unit, presetCommunityId, typeOptions]);
+    form.reset({
+      communityId: presetCommunityId ?? '',
+      unitNumber: unit?.unitNumber ?? '',
+      unitType: unit?.unitType ?? defaultType,
+      unitStatus: unit?.unitStatus ?? EMPTY_FORM.unitStatus,
+      floor: unit?.floor ?? '',
+      bedrooms: unit?.bedrooms != null ? String(unit.bedrooms) : '',
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, unit, presetCommunityId, defaultType]);
 
   const submit = async () => {
     if (busy || !unitNumber.trim() || !unitType) return;
     if (!isEdit && !communityId) {
-      toast.error(t('units.needCommunity'));
+      toast.error(t('common.communityRequired'));
       return;
     }
     setBusy(true);
@@ -88,13 +103,13 @@ export function UnitFormDialog({
       <div className="flex flex-col gap-3 pt-1">
         {!isEdit && !presetCommunityId && (
           <div>
-            <label className="mb-1 block text-xs font-medium text-foreground">{t('units.community')} *</label>
+            <label className="mb-1 block text-xs font-medium text-foreground">{t('common.community')} *</label>
             <EntitySelect
               value={communityId || null}
-              onChange={(v) => setCommunityId(v ?? '')}
+              onChange={(v) => form.setField('communityId', v ?? '')}
               fetchPage={fetchCommunityPage}
               resolveLabel={resolveCommunityLabel}
-              placeholder={t('units.selectCommunity')}
+              placeholder={t('common.selectCommunity')}
               className="[&>button]:h-9 [&>button]:rounded-[4px] [&>button]:text-xs [&>button]:px-3"
             />
           </div>
@@ -104,8 +119,7 @@ export function UnitFormDialog({
           <label className="mb-1 block text-xs font-medium text-foreground">{t('units.unitNumber')} *</label>
           <Input
             autoFocus
-            value={unitNumber}
-            onChange={(e) => setUnitNumber(e.target.value)}
+            {...form.bind('unitNumber')}
             placeholder={t('units.unitNumberPlaceholder')}
             maxLength={100}
             onKeyDown={(e) => {
@@ -118,7 +132,7 @@ export function UnitFormDialog({
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           <div>
             <label className="mb-1 block text-xs font-medium text-foreground">{t('units.type')} *</label>
-            <Select value={unitType} onValueChange={setUnitType}>
+            <Select value={unitType} onValueChange={(v) => form.setField('unitType', v)}>
               <SelectTrigger className="h-9 w-full rounded-[4px] text-xs bg-background">
                 <SelectValue placeholder={t('units.type')} />
               </SelectTrigger>
@@ -133,8 +147,8 @@ export function UnitFormDialog({
           </div>
 
           <div>
-            <label className="mb-1 block text-xs font-medium text-foreground">{t('units.status')} *</label>
-            <Select value={unitStatus} onValueChange={setUnitStatus}>
+            <label className="mb-1 block text-xs font-medium text-foreground">{t('common.status')} *</label>
+            <Select value={unitStatus} onValueChange={(v) => form.setField('unitStatus', v)}>
               <SelectTrigger className="h-9 w-full rounded-[4px] text-xs bg-background">
                 <SelectValue />
               </SelectTrigger>
@@ -153,8 +167,7 @@ export function UnitFormDialog({
           <div>
             <label className="mb-1 block text-xs font-medium text-foreground">{t('units.floorLabel')}</label>
             <Input
-              value={floor}
-              onChange={(e) => setFloor(e.target.value)}
+              {...form.bind('floor')}
               placeholder="e.g. 4"
               className="h-9 text-xs rounded-[4px]"
             />
@@ -165,8 +178,7 @@ export function UnitFormDialog({
               type="number"
               min={0}
               max={20}
-              value={bedrooms}
-              onChange={(e) => setBedrooms(e.target.value)}
+              {...form.bind('bedrooms')}
               placeholder="e.g. 2"
               className="h-9 text-xs rounded-[4px]"
             />
@@ -190,7 +202,7 @@ export function UnitFormDialog({
           disabled={busy || !unitNumber.trim()}
           className="h-8.5 px-4 rounded-[4px] text-xs font-medium"
         >
-          {isEdit ? t('units.saveChanges') : t('units.createUnit')}
+          {isEdit ? t('common.saveChanges') : t('units.createUnit')}
         </Button>
       </div>
     </Dialog>

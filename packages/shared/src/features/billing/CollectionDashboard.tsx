@@ -8,17 +8,15 @@ import { EMPTY, formatMoney } from '@shared/lib/format';
 
 export function CollectionDashboard({
   communityId,
-  organizationId,
   showOrg,
 }: {
   communityId?: string;
-  organizationId?: string;
   showOrg: boolean;
 }) {
   const { t } = useTranslation();
   const query = useAsync(
-    (signal) => maintenanceBilling.collectionSummary(communityId, organizationId, { signal }).catch(() => null),
-    [communityId, organizationId]
+    (signal) => maintenanceBilling.collectionSummary(communityId, { signal }).catch(() => null),
+    [communityId]
   );
   const s = query.data;
 
@@ -84,8 +82,8 @@ export function CollectionDashboard({
           <Table>
             <THead>
               <TR>
-                {showOrg ? <TH className="px-2 py-1.5 text-[10.5px]">{t('billing.colOrganization')}</TH> : null}
-                <TH className="px-2 py-1.5 text-[10.5px]">{t('billing.colCommunity')}</TH>
+                {showOrg ? <TH className="px-2 py-1.5 text-[10.5px]">{t('common.organization')}</TH> : null}
+                <TH className="px-2 py-1.5 text-[10.5px]">{t('common.community')}</TH>
                 <TH className="px-2 py-1.5 text-right text-[10.5px]">{t('billing.colCollected')}</TH>
                 <TH className="px-2 py-1.5 text-right text-[10.5px]">{t('billing.colReceived', { defaultValue: 'Credits / Other' })}</TH>
                 <TH className="px-2 py-1.5 text-right text-[10.5px]">{t('billing.colSpent')}</TH>

@@ -42,8 +42,8 @@ export function AdminUsersPage() {
 
   const creatableRoles = useMemo(() => {
     if (dbRoles.length > 0) {
-      if (scope.isPowerUser) return dbRoles.map((r) => r.name);
-      if (scope.isOrgAdmin) return dbRoles.filter((r) => r.scope !== 0).map((r) => r.name);
+      if (scope.isPowerUser) return dbRoles.map((r) => r.code);
+      if (scope.isOrgAdmin) return dbRoles.filter((r) => r.scope !== 0).map((r) => r.code);
       return [];
     }
     if (scope.isPowerUser) return [ROLE_POWER, ROLE_ORG, ROLE_COMMUNITY, 'Superadmin'];
@@ -51,16 +51,18 @@ export function AdminUsersPage() {
     return [] as string[];
   }, [dbRoles, scope.isPowerUser, scope.isOrgAdmin]);
 
-  const roleLabel = (name: string) => {
-    if (name === ROLE_POWER) return t('adminUsers.rolePower');
-    if (name === ROLE_ORG) return t('adminUsers.roleOrg');
-    if (name === ROLE_COMMUNITY) return t('adminUsers.roleCommunity');
-    const matched = dbRoles.find((r) => r.name.toLowerCase() === name.toLowerCase());
-    return matched ? matched.name : name;
+  // `code` is the role code; show the role's display name.
+  const roleLabel = (code: string) => {
+    const matched = dbRoles.find((r) => r.code.toLowerCase() === code.toLowerCase());
+    if (matched) return matched.name;
+    if (code === ROLE_POWER) return t('adminUsers.rolePower');
+    if (code === ROLE_ORG) return t('adminUsers.roleOrg');
+    if (code === ROLE_COMMUNITY) return t('adminUsers.roleCommunity');
+    return code;
   };
 
   const roleTone = (name: string): 'info' | 'warning' | 'default' => {
-    const matched = dbRoles.find((r) => r.name.toLowerCase() === name.toLowerCase());
+    const matched = dbRoles.find((r) => r.code.toLowerCase() === name.toLowerCase());
     if (matched) return matched.scope === 0 ? 'warning' : 'default';
     return name === ROLE_POWER ? 'warning' : name === ROLE_ORG ? 'info' : 'default';
   };
@@ -103,7 +105,7 @@ export function AdminUsersPage() {
   const statusBadge = (u: AdminUser, extra?: string) => (
     <Badge tone={statusTone(u.status)} className={cn('text-[10px] px-1.5 py-0 rounded', extra)}>
       <span className="h-1 w-1 rounded-full bg-current opacity-70 mr-1" />
-      {u.status === 'Active' ? t('adminUsers.statusActive') : t('adminUsers.statusSuspended')}
+      {u.status === 'Active' ? t('common.active') : t('adminUsers.statusSuspended')}
     </Badge>
   );
 
@@ -126,8 +128,8 @@ export function AdminUsersPage() {
         <SelectValue />
       </SelectTrigger>
       <SelectContent>
-        <SelectItem value="all" className="text-xs">{t('adminUsers.allStatuses')}</SelectItem>
-        <SelectItem value="Active" className="text-xs">{t('adminUsers.statusActive')}</SelectItem>
+        <SelectItem value="all" className="text-xs">{t('common.allStatuses')}</SelectItem>
+        <SelectItem value="Active" className="text-xs">{t('common.active')}</SelectItem>
         <SelectItem value="Suspended" className="text-xs">{t('adminUsers.statusSuspended')}</SelectItem>
       </SelectContent>
     </Select>
@@ -202,11 +204,11 @@ export function AdminUsersPage() {
             <THead>
               <TR className="border-b border-border bg-muted/40">
                 <TH className="w-10 py-1.5 px-2 text-center text-[10.5px] font-semibold">#</TH>
-                <TH className="py-1.5 px-2 text-[10.5px] font-semibold">{t('adminUsers.colName')}</TH>
+                <TH className="py-1.5 px-2 text-[10.5px] font-semibold">{t('common.name')}</TH>
                 <TH className="py-1.5 px-2 text-[10.5px] font-semibold">{t('adminUsers.colIdentifier')}</TH>
                 <TH className="py-1.5 px-2 text-[10.5px] font-semibold">{t('adminUsers.colRoles')}</TH>
                 <TH className="py-1.5 px-2 text-[10.5px] font-semibold">{t('adminUsers.colScope')}</TH>
-                <TH className="py-1.5 px-2 text-[10.5px] font-semibold">{t('adminUsers.colStatus')}</TH>
+                <TH className="py-1.5 px-2 text-[10.5px] font-semibold">{t('common.status')}</TH>
                 <TH className="w-16 py-1.5 px-2 text-right text-[10.5px] font-semibold">{t('common.actions')}</TH>
               </TR>
             </THead>

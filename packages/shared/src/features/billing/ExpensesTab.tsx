@@ -24,41 +24,31 @@ import { ExpenseAttachmentLinks, ExpenseFormDialog } from './ExpenseFormDialog';
 
 export function ExpensesTab({
   communityId,
-  organizationId,
   adding = false,
   canAdd = true,
   canEdit = true,
   canDelete = true,
   onCloseAdd,
   onCommunityChange,
-  onOrgChange,
 }: {
   communityId?: string;
-  organizationId?: string;
   adding?: boolean;
   canAdd?: boolean;
   canEdit?: boolean;
   canDelete?: boolean;
   onCloseAdd?: () => void;
   onCommunityChange?: (communityId: string | null) => void;
-  onOrgChange?: (orgId: string | null) => void;
 }) {
   const { t } = useTranslation();
   const compact = useIsCompact();
   const scope = useScope();
-  const [internalOrgId, setInternalOrgId] = useState<string | null>(organizationId ?? scope.organizationId ?? null);
   const [internalCommunityId, setInternalCommunityId] = useState<string | null>(communityId ?? scope.scopedCommunityId ?? null);
   const [internalUnitId, setInternalUnitId] = useState<string | null>(null);
-
-  useEffect(() => {
-    if (organizationId !== undefined) setInternalOrgId(organizationId);
-  }, [organizationId]);
 
   useEffect(() => {
     if (communityId !== undefined) setInternalCommunityId(communityId);
   }, [communityId]);
 
-  const effectiveOrgId = internalOrgId || (scope.organizationId ?? undefined);
   const effectiveCommunityId = internalCommunityId || (scope.scopedCommunityId ?? undefined);
 
   const { search, setSearch, reloadKey, reload } = useListState();
@@ -74,10 +64,8 @@ export function ExpensesTab({
 
   const query = useAsync(
     (signal) =>
-      effectiveCommunityId || effectiveOrgId
-        ? maintenanceBilling.listExpenses(effectiveCommunityId ?? undefined, effectiveOrgId ?? undefined, { signal }).catch(() => [] as MaintenanceExpense[])
-        : Promise.resolve([] as MaintenanceExpense[]),
-    [effectiveCommunityId, effectiveOrgId, reloadKey]
+      maintenanceBilling.listExpenses(effectiveCommunityId ?? undefined, { signal }).catch(() => [] as MaintenanceExpense[]),
+    [effectiveCommunityId, reloadKey]
   );
 
   const items = useMemo(() => query.data ?? [], [query.data]);
@@ -121,13 +109,13 @@ export function ExpensesTab({
   const rowActions = (e: MaintenanceExpense) => (
     <div className="flex items-center justify-end gap-1">
       {canEdit ? (
-        <button type="button" onClick={() => setEditing(e)} aria-label={t('billing.edit')}
+        <button type="button" onClick={() => setEditing(e)} aria-label={t('common.edit')}
           className={cn('flex items-center justify-center border border-border/80 text-muted-foreground transition-colors hover:bg-accent hover:text-foreground', iconBtn)}>
           <Pencil className={compact ? 'h-4 w-4' : 'h-3 w-3'} />
         </button>
       ) : null}
       {canDelete ? (
-        <button type="button" onClick={() => setConfirmDelete(e)} aria-label={t('billing.delete')}
+        <button type="button" onClick={() => setConfirmDelete(e)} aria-label={t('common.delete')}
           className={cn('flex items-center justify-center border border-rose-300 text-rose-600 transition-colors hover:bg-rose-50 dark:border-rose-800 dark:hover:bg-rose-950/40', iconBtn)}>
           <Trash2 className={compact ? 'h-4 w-4' : 'h-3 w-3'} />
         </button>
@@ -139,16 +127,8 @@ export function ExpensesTab({
     <>
       <CommonEntitySelector
         level={3}
-        selectedOrgId={effectiveOrgId}
         selectedCommunityId={effectiveCommunityId}
         selectedUnitId={internalUnitId}
-        onOrgChange={(o) => {
-          setInternalOrgId(o);
-          setInternalCommunityId(null);
-          setInternalUnitId(null);
-          onOrgChange?.(o);
-          onCommunityChange?.(null);
-        }}
         onCommunityChange={(c) => {
           setInternalCommunityId(c);
           setInternalUnitId(null);
@@ -217,9 +197,7 @@ export function ExpensesTab({
         items={filteredItems}
         keyOf={(e) => e.id}
         loading={query.loading}
-        emptyText={!effectiveOrgId && !effectiveCommunityId
-          ? t('billing.selectScopeForExpenses', { defaultValue: 'Select a society and wing to view expenses' })
-          : t('billing.empty')}
+        emptyText={t('billing.empty')}
         renderCard={(e) => {
           const isCredit = e.direction === 'credit';
           return (
@@ -253,12 +231,12 @@ export function ExpensesTab({
           <Table>
             <THead>
               <TR>
-                {!effectiveCommunityId ? <TH className="px-2 py-1.5 text-[10.5px]">{t('billing.colCommunity')}</TH> : null}
-                <TH className="px-2 py-1.5 text-[10.5px]">{t('billing.colTitle')}</TH>
-                <TH className="px-2 py-1.5 text-[10.5px]">{t('billing.colCategory')}</TH>
+                {!effectiveCommunityId ? <TH className="px-2 py-1.5 text-[10.5px]">{t('common.community')}</TH> : null}
+                <TH className="px-2 py-1.5 text-[10.5px]">{t('common.title')}</TH>
+                <TH className="px-2 py-1.5 text-[10.5px]">{t('common.category')}</TH>
                 <TH className="px-2 py-1.5 text-[10.5px]">{t('billing.direction')}</TH>
-                <TH className="px-2 py-1.5 text-right text-[10.5px]">{t('billing.colAmount')}</TH>
-                <TH className="px-2 py-1.5 text-[10.5px]">{t('billing.spentOn')}</TH>
+                <TH className="px-2 py-1.5 text-right text-[10.5px]">{t('common.amount')}</TH>
+                <TH className="px-2 py-1.5 text-[10.5px]">{t('common.date')}</TH>
                 <TH className="px-2 py-1.5 text-[10.5px]">{t('billing.colVendor')}</TH>
                 {canEdit || canDelete ? <TH className="w-20 px-2 py-1.5 text-right text-[10.5px]">{t('common.actions')}</TH> : null}
               </TR>
@@ -299,7 +277,6 @@ export function ExpensesTab({
       <ExpenseFormDialog
         open={isAddingOpen || !!editing}
         communityId={effectiveCommunityId}
-        organizationId={effectiveOrgId}
         expense={editing}
         categoryOptions={categoryOptions}
         onClose={() => { closeAdd(); setEditing(null); }}
@@ -313,9 +290,9 @@ export function ExpensesTab({
       <ConfirmDialog
         open={!!confirmDelete}
         tone="danger"
-        title={t('billing.delete')}
+        title={t('common.delete')}
         description={t('billing.expenseDeleteConfirm')}
-        confirmLabel={t('billing.delete')}
+        confirmLabel={t('common.delete')}
         cancelLabel={t('common.cancel')}
         busy={confirmBusy}
         onConfirm={doDelete}

@@ -9,6 +9,14 @@ import { subscriptions } from '@shared/services';
 import type { Organization } from '@shared/api/organizations';
 import type { SubscriptionStatus, RenewalRequest } from '@shared/api/subscriptions';
 import { tryToast } from '@shared/lib/withToast';
+import { useFormState } from '@shared/lib/hooks/useFormState';
+
+interface ExpiryForm {
+  planMonths: string;
+  expiresAt: string;
+}
+
+const EMPTY_FORM: ExpiryForm = { planMonths: '12', expiresAt: '' };
 
 export function SetExpiryDialog({
   open,
@@ -30,22 +38,25 @@ export function SetExpiryDialog({
   request?: RenewalRequest | null;
 }) {
   const { t } = useTranslation();
-  const [planMonths, setPlanMonths] = useState('12');
-  const [expiresAt, setExpiresAt] = useState('');
+  const form = useFormState<ExpiryForm>(EMPTY_FORM);
+  const { values } = form;
+  const { planMonths, expiresAt } = values;
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
     if (open) {
       const m = current?.planMonths && current.planMonths > 0 ? String(current.planMonths) : '12';
-      setPlanMonths(m);
+      let exp: string;
       if (current?.expiresAtUtc) {
-        setExpiresAt(current.expiresAtUtc.slice(0, 10));
+        exp = current.expiresAtUtc.slice(0, 10);
       } else {
         const d = new Date();
         d.setMonth(d.getMonth() + Number(m));
-        setExpiresAt(d.toISOString().slice(0, 10));
+        exp = d.toISOString().slice(0, 10);
       }
+      form.reset({ planMonths: m, expiresAt: exp });
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, current]);
 
   const submit = async () => {
@@ -79,7 +90,7 @@ export function SetExpiryDialog({
       <div className="flex flex-col gap-3 pt-1">
         <div>
           <label className="mb-1 block text-xs font-medium text-foreground">{t('orgs.planDuration')} *</label>
-          <Select value={planMonths} onValueChange={setPlanMonths}>
+          <Select value={planMonths} onValueChange={(v) => form.setField('planMonths', v)}>
             <SelectTrigger className="h-9 w-full rounded-[4px] text-xs bg-background">
               <SelectValue />
             </SelectTrigger>
@@ -97,8 +108,7 @@ export function SetExpiryDialog({
           <label className="mb-1 block text-xs font-medium text-foreground">{t('orgs.expiryDate')} *</label>
           <Input
             type="date"
-            value={expiresAt}
-            onChange={(e) => setExpiresAt(e.target.value)}
+            {...form.bind('expiresAt')}
             className="h-9 text-xs rounded-[4px]"
           />
         </div>
@@ -111,7 +121,7 @@ export function SetExpiryDialog({
           onClick={onClose}
           className="h-8.5 px-4 rounded-[4px] text-xs font-medium border-border/80"
         >
-          {t('orgs.cancel')}
+          {t('common.cancel')}
         </Button>
         <Button
           type="button"
@@ -119,7 +129,7 @@ export function SetExpiryDialog({
           disabled={busy}
           className="h-8.5 px-4 rounded-[4px] text-xs font-medium"
         >
-          {t('orgs.save')}
+          {t('common.save')}
         </Button>
       </div>
     </Dialog>

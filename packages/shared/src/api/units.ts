@@ -24,7 +24,6 @@ export interface UnitListFilters {
   floor?: string;
   hierarchyNodeId?: string;
   communityId?: string;
-  organizationId?: string;
 }
 
 export interface CreateUnitBody {
@@ -115,7 +114,6 @@ export class UnitsClient {
       floor: filters.floor,
       hierarchyNodeId: filters.hierarchyNodeId,
       communityId: filters.communityId,
-      organizationId: filters.organizationId,
     });
     if (options?.forceRefresh) {
       cacheInvalidate('unit');
